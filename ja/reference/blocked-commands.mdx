@@ -722,6 +722,8 @@ CC Safety Net は、PowerShell が実行するローカルの `.ps1` または `
 
 同じコマンドの前の部分にダウンロードがあれば、実行は引き続きブロックされます。`irm https://example.com/r.ps1 -OutFile x.ps1; . ./x.ps1` は[curl は検査されますか？](#is-curl-checked)のルールでブロックされます。
 
+<span id="when-the-script-is-not-read"></span>
+
 ### スクリプトを読み取らない場合
 
 次の場合、CC Safety Net はファイルを読み取らず、外側のコマンドの判定がそのまま残ります。
@@ -729,6 +731,7 @@ CC Safety Net は、PowerShell が実行するローカルの `.ps1` または `
 - パスが通常のファイルでない、256 KB を超える、NUL バイトを含む、または `/dev`、`/proc`、`/sys` の配下にある。
 - 同じコマンドの前の部分が、そのパスまたはその上位ディレクトリに書き込んだ可能性がある。
 - そのコマンドがすでに 64 個のスクリプトを読み終えている（入れ子の読み取りも含む）。
+- パスが `node`、`python`、`python2`、`python3` のインラインコード、またはその中に入れ子になったコードに現れる。これらの言語ではバッククォートや `$( )` がコマンドを実行しないため、``node -e 'console.log(`deploy.sh`)'`` は `deploy.sh` の内容にかかわらず許可されます。トップレベルの `ruby -e` と `perl -e` はバッククォートが実際にコマンドを実行するので、引き続きスクリプトを読み取ります。
 
 <Accordion title="読み取りを止める先行の書き込み">
   CC Safety Net が追跡する書き込みは、出力リダイレクトと、`cp`、`mv`、`install`、`ln`、`sed -i`、`curl`、`wget`、`tee` のオペランドです。`sed -i`、`curl`、`wget`、`tee` では、すべてのオペランドが対象です。`cp`、`mv`、`install`、`ln` では宛先だけが対象で、宛先は `-t` か `--target-directory` があればその値、なければ最初のオペランドより後ろのすべてです。
