@@ -193,7 +193,7 @@ standard では、ホストのファイルシステムに到達できない[コ�
 | 作業ディレクトリがホームのときの `rm -rf build` や `rm -rf "$target"` | ブロック | `rm.recursive-force-home-cwd` |
 | ホーム以外での `rm -rf "$target"` など、変数や置換から組み立てた対象 | Strict | `rm.recursive-force-dynamic-target` |
 | `rm -rf ./cache`（作業ディレクトリ内の一時パス以外） | Paranoid rm | `rm.recursive-force-paranoid` |
-| `rm -rf /tmp/...`、`rm -rf /var/tmp/...`、`rm -rf $TMPDIR/...` | 許可 | |
+| `rm -rf /tmp/...`、`rm -rf /var/tmp/...`、`rm -rf $TMPDIR/...` など、[一時ディレクトリ](#which-directories-count-as-temp)配下 | 許可 | |
 | `cleanup() { rm -rf ../outside; }; cleanup` | ブロック | `rm.recursive-force-outside-cwd` |
 | `f() { rm -rf "$1"; }; f ~` | Standard のみ | `rm.recursive-force-dynamic-target` |
 | `find . -delete`、または作業ディレクトリ外の一時パス以外を起点とする `find` | ブロック | `find.delete` |
@@ -218,6 +218,22 @@ CC Safety Net はシンボリックリンクを解決してからパスを比較
 <Warning>
   ホーム以外では、standard は `rm -rf "$target"` のような動的な `rm -rf` の対象を許可します。ブロックするのは [strict](/ja/configuration/modes#strict-mode-cc_safety_net_strict=1) と [paranoid](/ja/configuration/modes#paranoid-mode-cc_safety_net_paranoid=1) だけです。プロンプトインジェクションなど、信頼できない経路からコマンドが来る可能性がある場合は、どちらかのレベルを使ってください。
 </Warning>
+
+<span id="which-directories-count-as-temp"></span>
+
+### 一時ディレクトリと見なすディレクトリ
+
+`rm -rf` と PowerShell の `Remove-Item -Recurse` は、一時ディレクトリとその配下の削除を、paranoid を含むすべての安全レベルで許可します。これをオフにする設定はありません。
+
+| プラットフォーム | 一時ディレクトリ |
+| --- | --- |
+| すべてのプラットフォーム | `/tmp`、`/var/tmp` |
+| macOS | 上記に加えて `/private/tmp`、`/private/var/tmp`、`/var/folders` 配下のユーザーごとの一時ディレクトリ |
+| Windows | 上記に加えて、エージェントの実行環境の環境変数 `TEMP` または `TMP` が指すディレクトリ。通常は `C:\Users\<you>\AppData\Local\Temp` |
+
+Windows の一時パスは、`C:\...`、`C:/...`、`/c/...` のどの書き方でも一時パスとして扱います。`..` で外に出るパスは一時パスと見なしません。`rm -rf "$TEMP/build"` のように `$TMPDIR` 以外の変数から組み立てた一時パスは、strict と paranoid で `rm.recursive-force-dynamic-target` としてブロックされます。
+
+一時ディレクトリでも再帰削除をブロックするには、`rm` に対する[カスタムルール](/ja/configuration/custom-rules)を追加し、`block_args` に `-r`、`-R`、`--recursive` を指定します。このルールは、作業ディレクトリ内を含むすべての再帰的な `rm` をブロックします。
 
 <span id="which-directory-a-recursive-delete-is-compared-against"></span>
 

@@ -193,7 +193,7 @@ CC Safety Net 阻止可能永久破坏未提交更改、stash、远程历史或�
 | 工作目录是主目录时的 `rm -rf build` 或 `rm -rf "$target"` | 阻止 | `rm.recursive-force-home-cwd` |
 | 主目录之外的 `rm -rf "$target"` 及其他由变量或替换构成的目标 | strict 阻止 | `rm.recursive-force-dynamic-target` |
 | `rm -rf ./cache`（工作目录内的非临时路径） | paranoid rm 阻止 | `rm.recursive-force-paranoid` |
-| `rm -rf /tmp/...`、`rm -rf /var/tmp/...`、`rm -rf $TMPDIR/...` | 允许 | |
+| `rm -rf /tmp/...`、`rm -rf /var/tmp/...`、`rm -rf $TMPDIR/...` 及其他[临时目录](#which-directories-count-as-temp)下的路径 | 允许 | |
 | `cleanup() { rm -rf ../outside; }; cleanup` | 阻止 | `rm.recursive-force-outside-cwd` |
 | `f() { rm -rf "$1"; }; f ~` | 仅 standard 允许 | `rm.recursive-force-dynamic-target` |
 | `find . -delete`，或起点是工作目录外非临时路径的 `find` | 阻止 | `find.delete` |
@@ -218,6 +218,22 @@ CC Safety Net 先解析符号链接再比较路径，因此指向 `/` 的符号�
 <Warning>
   在主目录之外，standard 允许 `rm -rf "$target"` 这类动态 `rm -rf` 目标。只有 [strict](/zh-Hans/configuration/modes#strict-mode-cc_safety_net_strict=1) 和 [paranoid](/zh-Hans/configuration/modes#paranoid-mode-cc_safety_net_paranoid=1) 会阻止它们。命令可能来自提示注入或其他不可信来源时，请使用这两个级别之一。
 </Warning>
+
+<span id="which-directories-count-as-temp"></span>
+
+### 哪些目录算临时目录
+
+`rm -rf` 和 PowerShell `Remove-Item -Recurse` 在所有安全级别下都允许删除临时目录及其下的内容，paranoid 也不例外。没有配置项能关闭这一点。
+
+| 平台 | 临时目录 |
+| --- | --- |
+| 所有平台 | `/tmp`、`/var/tmp` |
+| macOS | 另有 `/private/tmp`、`/private/var/tmp`，以及 `/var/folders` 下的用户临时目录 |
+| Windows | 另有智能体运行环境中环境变量 `TEMP` 或 `TMP` 指向的目录，通常是 `C:\Users\<you>\AppData\Local\Temp` |
+
+Windows 临时路径写成 `C:\...`、`C:/...` 或 `/c/...` 都算临时路径。用 `..` 跳出临时目录的路径不算。由 `$TMPDIR` 以外的变量构成的临时路径，例如 `rm -rf "$TEMP/build"`，在 strict 和 paranoid 下以 `rm.recursive-force-dynamic-target` 阻止。
+
+如果临时目录中的递归删除也要阻止，可为 `rm` 添加一条[自定义规则](/zh-Hans/configuration/custom-rules)，在 `block_args` 中列出 `-r`、`-R` 和 `--recursive`。这条规则会阻止所有递归 `rm`，工作目录内的也不例外。
 
 <span id="which-directory-a-recursive-delete-is-compared-against"></span>
 

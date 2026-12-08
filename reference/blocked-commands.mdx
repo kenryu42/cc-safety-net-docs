@@ -183,7 +183,7 @@ Every `rm -rf` row also covers `rm -r`, `rm -R`, and `rm --recursive` under the 
 | `rm -rf build` or `rm -rf "$target"` while the working directory is your home | Blocked | `rm.recursive-force-home-cwd` |
 | `rm -rf "$target"` and other targets built from a variable or substitution, outside your home | Strict | `rm.recursive-force-dynamic-target` |
 | `rm -rf ./cache` (a non-temp path inside the working directory) | Paranoid rm | `rm.recursive-force-paranoid` |
-| `rm -rf /tmp/...`, `rm -rf /var/tmp/...`, `rm -rf $TMPDIR/...` | Allowed | |
+| `rm -rf /tmp/...`, `rm -rf /var/tmp/...`, `rm -rf $TMPDIR/...`, and other [temp directories](#which-directories-count-as-temp) | Allowed | |
 | `cleanup() { rm -rf ../outside; }; cleanup` | Blocked | `rm.recursive-force-outside-cwd` |
 | `f() { rm -rf "$1"; }; f ~` | Standard only | `rm.recursive-force-dynamic-target` |
 | `find . -delete`, or `find` with a non-temp starting point outside the working directory | Blocked | `find.delete` |
@@ -208,6 +208,20 @@ CC Safety Net resolves symlinks before it compares paths, so a symlink to `/` co
 <Warning>
   Outside your home, standard allows dynamic `rm -rf` targets such as `rm -rf "$target"`. Only [strict](/configuration/modes#strict-mode-cc_safety_net_strict=1) and [paranoid](/configuration/modes#paranoid-mode-cc_safety_net_paranoid=1) block them. Use one of those levels when commands may come from prompt injection or another untrusted source.
 </Warning>
+
+### Which directories count as temp
+
+`rm -rf` and PowerShell `Remove-Item -Recurse` allow a temp directory and anything under it at every safety level, paranoid included. No setting turns this off.
+
+| Platform | Temp directories |
+| --- | --- |
+| Every platform | `/tmp`, `/var/tmp` |
+| macOS | Also `/private/tmp`, `/private/var/tmp`, and your per-user temp directory under `/var/folders` |
+| Windows | Also the directory in the `TEMP` or `TMP` environment variable your agent runs with, usually `C:\Users\<you>\AppData\Local\Temp` |
+
+A Windows temp path counts whether a command spells it `C:\...`, `C:/...`, or `/c/...`. A path that climbs out with `..` is not a temp path. Strict and paranoid block a temp path built from a variable other than `$TMPDIR`, such as `rm -rf "$TEMP/build"`, as `rm.recursive-force-dynamic-target`.
+
+To block recursive deletes in temp directories too, add a [custom rule](/configuration/custom-rules) for `rm` with `-r`, `-R`, and `--recursive` in `block_args`. That rule blocks every recursive `rm`, inside the working directory as well.
 
 ### Which directory a recursive delete is compared against
 
