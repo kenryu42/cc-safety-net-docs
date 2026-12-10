@@ -155,6 +155,8 @@ standard では、ホストのファイルシステムに到達できない[コ�
 
 フラグなしの `git rm` は許可されます。`HEAD` から復元できない変更の削除は、Git 自身が拒否するためです。
 
+Git は長いオプションを、一意に決まる長さまで省略した形でも受け付けます。そのため、省略形も同じようにブロックされます。たとえば `git clean --f` と `git reset --h` です。`--d` のような 1 文字の省略形は、`--dry-run` や `--cached` など、コマンドを許可されたままにするオプションとは見なしません。そのため `git clean --f --d` はブロックされ、`git clean --f --dr` はドライランになります。
+
 位置引数が 1 つだけの `git checkout <operand>` は、オペランドがパスの形（`.`、`./…`、`../…`、絶対パス、末尾のスラッシュ、glob）をしている場合か、実在するファイルやディレクトリを指している場合に、パスの復元として扱います。`main` のようなブランチ名は許可されたままです。ブランチとファイルが同じ名前の場合はブロックされ、メッセージは `git switch` を案内します。
 
 [ワークツリーモード](/ja/configuration/modes#worktree-mode-cc_safety_net_worktree=1)を有効にすると、上の表のうちローカルの変更を破棄する行は、検証済みのリンクされたワークツリー内では許可されます。
@@ -214,6 +216,10 @@ standard では、ホストのファイルシステムに到達できない[コ�
 | `awk '{ system($0) }'` | ブロック | `awk.system-dynamic` |
 
 CC Safety Net はシンボリックリンクを解決してからパスを比較します。そのため、`/` を指すシンボリックリンクは `/` として扱い、`/tmp-malicious` は一時パスとは見なしません。引用符のない glob も先に展開するため、作業ディレクトリがホームの場合、`rm -rf *` は `rm.recursive-force-root-or-home` としてブロックされます。
+
+`rm`、`find -delete`、`rsync --delete` のルールは、`~/` で始まる対象をホーム配下のパスとして読み取ります。単語の残りに引用符やエスケープ、ブレース展開が含まれていても同じです。`rm -rf ~/Documents/"old notes"` と `rm -rf ~/.cache/{pip,npm}` は `rm.recursive-force-outside-cwd` としてブロックされます。
+
+それ以外のチルダの書き方（`'~'/sub` や `~""/sub` など）は、シェルが読み取るとおり、`~` という名前のディレクトリそのものを指します。
 
 <Warning>
   ホーム以外では、standard は `rm -rf "$target"` のような動的な `rm -rf` の対象を許可します。ブロックするのは [strict](/ja/configuration/modes#strict-mode-cc_safety_net_strict=1) と [paranoid](/ja/configuration/modes#paranoid-mode-cc_safety_net_paranoid=1) だけです。プロンプトインジェクションなど、信頼できない経路からコマンドが来る可能性がある場合は、どちらかのレベルを使ってください。
@@ -381,6 +387,8 @@ This path contains the protected policy config and you must not modify or delete
 ```
 
 どちらかのファイルやそのディレクトリに対する書き込み、編集、パッチ、リダイレクト、`mv`、再帰削除はブロックされます。`cat`、`grep`、`jq`、`less`、`ls`、`stat` などの読み取り専用のコマンドは通ります。このように保護されるのは `policy.json` だけで、`rule.json` とルールブックは対象外です。
+
+ポリシーディレクトリの直下では、パスの末尾の要素に `*`、`?`、`[` を含む対象は、パターンが何に展開されるかにかかわらずブロックされます。`rm ~/.cc-safety-net/*`、`rm ~/.cc-safety-net/*.bak`、`echo x > .cc-safety-net/pol*`、`~/.cc-safety-net/notes[old].json` に対する `Edit` は、いずれもブロックされます。読み取り専用のコマンドは通り、`rm ~/.cc-safety-net/logs/*` のように 1 階層下のワイルドカードも通ります。
 
 <span id="agent-run-cc-safety-net-policy-apply"></span>
 

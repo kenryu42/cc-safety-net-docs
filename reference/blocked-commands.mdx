@@ -149,6 +149,8 @@ The [Git metadata](#git-metadata) and [policy.json](#protected-policy-json-files
 
 A plain `git rm` is allowed because Git itself refuses to remove changes that are not recoverable from `HEAD`.
 
+Git reads any unambiguous prefix of a long option, so an abbreviated spelling blocks too. `git clean --f` and `git reset --h` block. An abbreviation of one letter, such as `--d`, never counts as `--dry-run`, `--cached`, or another option that keeps a command allowed. `git clean --f --d` therefore blocks, while `git clean --f --dr` is the dry run.
+
 A lone `git checkout <operand>` restores paths when the operand looks like a path (`.`, `./…`, `../…`, an absolute path, a trailing slash, or a glob) or names an existing file or directory. A branch name such as `main` stays allowed. If a branch and a file share a name, the command blocks and the message suggests `git switch`.
 
 With [worktree mode](/configuration/modes#worktree-mode-cc_safety_net_worktree=1) on, the local-discard rows above are allowed inside a verified linked worktree.
@@ -204,6 +206,10 @@ Every `rm -rf` row also covers `rm -r`, `rm -R`, and `rm --recursive` under the 
 | `awk '{ system($0) }'` | Blocked | `awk.system-dynamic` |
 
 CC Safety Net resolves symlinks before it compares paths, so a symlink to `/` counts as `/`, and `/tmp-malicious` is not a temp path. It expands an unquoted glob first, so with your home as the working directory, `rm -rf *` blocks as `rm.recursive-force-root-or-home`.
+
+The `rm`, `find -delete`, and `rsync --delete` rules read a target that starts with `~/` as a path under your home, even when the rest of the word is quoted, escaped, or a brace list. `rm -rf ~/Documents/"old notes"` and `rm -rf ~/.cache/{pip,npm}` block as `rm.recursive-force-outside-cwd`.
+
+Any other tilde spelling, such as `'~'/sub` or `~""/sub`, names a literal `~` directory, as the shell reads it.
 
 <Warning>
   Outside your home, standard allows dynamic `rm -rf` targets such as `rm -rf "$target"`. Only [strict](/configuration/modes#strict-mode-cc_safety_net_strict=1) and [paranoid](/configuration/modes#paranoid-mode-cc_safety_net_paranoid=1) block them. Use one of those levels when commands may come from prompt injection or another untrusted source.
@@ -355,6 +361,8 @@ This path contains the protected policy config and you must not modify or delete
 ```
 
 CC Safety Net blocks writes, edits, patches, redirects, `mv`, and recursive deletes of either file or its directory. Read-only commands such as `cat`, `grep`, `jq`, `less`, `ls`, and `stat` pass. Only `policy.json` is protected this way. `rule.json` and rulebooks are not.
+
+Directly inside a policy directory, a target whose last path component holds `*`, `?`, or `[` blocks whatever the pattern would expand to. `rm ~/.cc-safety-net/*`, `rm ~/.cc-safety-net/*.bak`, `echo x > .cc-safety-net/pol*`, and an `Edit` of `~/.cc-safety-net/notes[old].json` all block. A read-only command still passes, and so does a wildcard one level down, such as `rm ~/.cc-safety-net/logs/*`.
 
 ### Agent-run `cc-safety-net policy apply`
 

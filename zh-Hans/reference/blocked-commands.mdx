@@ -155,6 +155,8 @@ CC Safety Net 阻止可能永久破坏未提交更改、stash、远程历史或�
 
 普通的 `git rm` 是允许的，因为 Git 自己会拒绝删除无法从 `HEAD` 恢复的更改。
 
+Git 会把长选项的任意无歧义前缀当作该选项，因此缩写写法同样会被阻止：`git clean --f` 和 `git reset --h` 都阻止。只缩写成一个字母的写法，例如 `--d`，不算 `--dry-run`、`--cached` 或其他让命令放行的选项。因此 `git clean --f --d` 会阻止，而 `git clean --f --dr` 才是演练。
+
 只带一个操作数的 `git checkout <operand>`，如果操作数看起来像路径（`.`、`./…`、`../…`、绝对路径、末尾带斜杠或 glob），或指向已存在的文件或目录，就按路径恢复处理。`main` 这样的分支名仍然允许。分支与文件同名时，命令会被阻止，消息中会建议改用 `git switch`。
 
 开启 [worktree 模式](/zh-Hans/configuration/modes#worktree-mode-cc_safety_net_worktree=1)后，在经过验证的 linked worktree 内，上表中丢弃本地更改的各行都会允许。
@@ -214,6 +216,10 @@ CC Safety Net 阻止可能永久破坏未提交更改、stash、远程历史或�
 | `awk '{ system($0) }'` | 阻止 | `awk.system-dynamic` |
 
 CC Safety Net 先解析符号链接再比较路径，因此指向 `/` 的符号链接按 `/` 处理，`/tmp-malicious` 也不算临时路径。未加引号的 glob 会先展开，因此工作目录是主目录时，`rm -rf *` 以 `rm.recursive-force-root-or-home` 阻止。
+
+`rm`、`find -delete` 和 `rsync --delete` 规则把以 `~/` 开头的目标读作主目录下的路径，即使单词其余部分有引号、转义或花括号列表也一样。`rm -rf ~/Documents/"old notes"` 和 `rm -rf ~/.cache/{pip,npm}` 都以 `rm.recursive-force-outside-cwd` 阻止。
+
+波浪号的其他写法，例如 `'~'/sub` 或 `~""/sub`，指的就是名为 `~` 的目录，与 shell 的读法一致。
 
 <Warning>
   在主目录之外，standard 允许 `rm -rf "$target"` 这类动态 `rm -rf` 目标。只有 [strict](/zh-Hans/configuration/modes#strict-mode-cc_safety_net_strict=1) 和 [paranoid](/zh-Hans/configuration/modes#paranoid-mode-cc_safety_net_paranoid=1) 会阻止它们。命令可能来自提示注入或其他不可信来源时，请使用这两个级别之一。
@@ -381,6 +387,8 @@ This path contains the protected policy config and you must not modify or delete
 ```
 
 对这两个文件或其所在目录的写入、编辑、patch、重定向、`mv` 和递归删除都会被阻止。`cat`、`grep`、`jq`、`less`、`ls`、`stat` 这类只读命令可以通过。只有 `policy.json` 受这种保护，`rule.json` 和 rulebook 不受。
+
+直接位于策略目录下的目标，只要路径最后一段含 `*`、`?` 或 `[`，无论该模式会展开成什么都会被阻止。`rm ~/.cc-safety-net/*`、`rm ~/.cc-safety-net/*.bak`、`echo x > .cc-safety-net/pol*`，以及对 `~/.cc-safety-net/notes[old].json` 的 `Edit`，都会被阻止。只读命令仍然可以通过，再下一层的通配符也可以，例如 `rm ~/.cc-safety-net/logs/*`。
 
 <span id="agent-run-cc-safety-net-policy-apply"></span>
 
