@@ -599,6 +599,8 @@ A heredoc whose consumer only stores or publishes the body is data, so CC Safety
 | `python3 - <<'PY'` | Checked as Python code in standard, blocked in strict and paranoid |
 | `bash <<'EOF'`, `sh <<EOF`, `bash -s <<'EOF'` | Checked as shell commands in standard, blocked in strict and paranoid |
 
+CC Safety Net looks through `uv run` and its options to find the consumer, so `uv run --locked python - <<'PY'` is checked as Python code and `uv run --with requests bash - <<'EOF'` as shell commands.
+
 In standard, CC Safety Net checks any other heredoc body as text for destructive patterns. A body is unexpanded when the delimiter is quoted or the body has no `$`, backtick, or backslash.
 
 When a shell reads an unexpanded heredoc as its program, as in `bash <<'EOF'`, standard analyzes each command in the body like a top-level command. A `git reset --hard` in the body then blocks on its own rule.
@@ -633,7 +635,7 @@ In standard, an assignment or a wrapper in front of the consumer does not change
 | `nohup cat <<'EOF'` piped to `sh` | Blocked. The pipe takes the body |
 | `cat <<EOF` with `$(cat .env)` in the body | Blocked. The shell runs the substitution first |
 
-CC Safety Net skips an assignment such as `X=1`, the commands `sudo`, `env`, `command`, and `builtin`, the eight built-in [transparent wrappers](/configuration/custom-rules#transparent-wrappers), and any wrapper you declare. Strict and paranoid skip none of them, because the consumer has to be the command's first word.
+CC Safety Net skips an assignment such as `X=1`, `uv run` with its options, the commands `sudo`, `env`, `command`, and `builtin`, the eight built-in [transparent wrappers](/configuration/custom-rules#transparent-wrappers), and any wrapper you declare. Strict and paranoid skip none of them, because the consumer has to be the command's first word.
 
 ## Scripts run from a file
 
