@@ -149,6 +149,8 @@ The [Git metadata](#git-metadata) and [policy.json](#protected-policy-json-files
 
 A plain `git rm` is allowed because Git itself refuses to remove changes that are not recoverable from `HEAD`.
 
+Git reads any unambiguous prefix of a long option, so an abbreviated spelling blocks too. `git clean --f` and `git reset --h` block. An abbreviation of one letter, such as `--d`, never counts as `--dry-run`, `--cached`, or another option that keeps a command allowed. `git clean --f --d` therefore blocks, while `git clean --f --dr` is the dry run.
+
 A lone `git checkout <operand>` restores paths when the operand looks like a path (`.`, `./…`, `../…`, an absolute path, a trailing slash, or a glob) or names an existing file or directory. A branch name such as `main` stays allowed. If a branch and a file share a name, the command blocks and the message suggests `git switch`.
 
 With [worktree mode](/configuration/modes#worktree-mode-cc_safety_net_worktree=1) on, the local-discard rows above are allowed inside a verified linked worktree.
@@ -183,7 +185,7 @@ Every `rm -rf` row also covers `rm -r`, `rm -R`, and `rm --recursive` under the 
 | `rm -rf build` or `rm -rf "$target"` while the working directory is your home | Blocked | `rm.recursive-force-home-cwd` |
 | `rm -rf "$target"` and other targets built from a variable or substitution, outside your home | Strict | `rm.recursive-force-dynamic-target` |
 | `rm -rf ./cache` (a non-temp path inside the working directory) | Paranoid rm | `rm.recursive-force-paranoid` |
-| `rm -rf /tmp/...`, `rm -rf /var/tmp/...`, `rm -rf $TMPDIR/...` | Allowed | |
+| `rm -rf /tmp/...`, `rm -rf /var/tmp/...`, `rm -rf $TMPDIR/...`, and other [temp directories](#which-directories-count-as-temp) | Allowed | |
 | `cleanup() { rm -rf ../outside; }; cleanup` | Blocked | `rm.recursive-force-outside-cwd` |
 | `f() { rm -rf "$1"; }; f ~` | Standard only | `rm.recursive-force-dynamic-target` |
 | `find . -delete`, or `find` with a non-temp starting point outside the working directory | Blocked | `find.delete` |
@@ -205,9 +207,27 @@ Every `rm -rf` row also covers `rm -r`, `rm -R`, and `rm --recursive` under the 
 
 CC Safety Net resolves symlinks before it compares paths, so a symlink to `/` counts as `/`, and `/tmp-malicious` is not a temp path. It expands an unquoted glob first, so with your home as the working directory, `rm -rf *` blocks as `rm.recursive-force-root-or-home`.
 
+The `rm`, `find -delete`, and `rsync --delete` rules read a target that starts with `~/` as a path under your home, even when the rest of the word is quoted, escaped, or a brace list. `rm -rf ~/Documents/"old notes"` and `rm -rf ~/.cache/{pip,npm}` block as `rm.recursive-force-outside-cwd`.
+
+Any other tilde spelling, such as `'~'/sub` or `~""/sub`, names a literal `~` directory, as the shell reads it.
+
 <Warning>
   Outside your home, standard allows dynamic `rm -rf` targets such as `rm -rf "$target"`. Only [strict](/configuration/modes#strict-mode-cc_safety_net_strict=1) and [paranoid](/configuration/modes#paranoid-mode-cc_safety_net_paranoid=1) block them. Use one of those levels when commands may come from prompt injection or another untrusted source.
 </Warning>
+
+### Which directories count as temp
+
+`rm -rf` and PowerShell `Remove-Item -Recurse` allow a temp directory and anything under it at every safety level, paranoid included. No setting turns this off.
+
+| Platform | Temp directories |
+| --- | --- |
+| Every platform | `/tmp`, `/var/tmp` |
+| macOS | Also `/private/tmp`, `/private/var/tmp`, and your per-user temp directory under `/var/folders` |
+| Windows | Also the directory in the `TEMP` or `TMP` environment variable your agent runs with, usually `C:\Users\<you>\AppData\Local\Temp` |
+
+A Windows temp path counts whether a command spells it `C:\...`, `C:/...`, or `/c/...`. A path that climbs out with `..` is not a temp path. Strict and paranoid block a temp path built from a variable other than `$TMPDIR`, such as `rm -rf "$TEMP/build"`, as `rm.recursive-force-dynamic-target`.
+
+To block recursive deletes in temp directories too, add a [custom rule](/configuration/custom-rules) for `rm` with `-r`, `-R`, and `--recursive` in `block_args`. That rule blocks every recursive `rm`, inside the working directory as well.
 
 ### Which directory a recursive delete is compared against
 
@@ -341,6 +361,8 @@ This path contains the protected policy config and you must not modify or delete
 ```
 
 CC Safety Net blocks writes, edits, patches, redirects, `mv`, and recursive deletes of either file or its directory. Read-only commands such as `cat`, `grep`, `jq`, `less`, `ls`, and `stat` pass. Only `policy.json` is protected this way. `rule.json` and rulebooks are not.
+
+Directly inside a policy directory, a target whose last path component holds `*`, `?`, or `[` blocks whatever the pattern would expand to. `rm ~/.cc-safety-net/*`, `rm ~/.cc-safety-net/*.bak`, `echo x > .cc-safety-net/pol*`, and an `Edit` of `~/.cc-safety-net/notes[old].json` all block. A read-only command still passes, and so does a wildcard one level down, such as `rm ~/.cc-safety-net/logs/*`.
 
 ### Agent-run `cc-safety-net policy apply`
 
@@ -577,6 +599,8 @@ A heredoc whose consumer only stores or publishes the body is data, so CC Safety
 | `python3 - <<'PY'` | Checked as Python code in standard, blocked in strict and paranoid |
 | `bash <<'EOF'`, `sh <<EOF`, `bash -s <<'EOF'` | Checked as shell commands in standard, blocked in strict and paranoid |
 
+CC Safety Net looks through `uv run` and its options to find the consumer, so `uv run --locked python - <<'PY'` is checked as Python code and `uv run --with requests bash - <<'EOF'` as shell commands.
+
 In standard, CC Safety Net checks any other heredoc body as text for destructive patterns. A body is unexpanded when the delimiter is quoted or the body has no `$`, backtick, or backslash.
 
 When a shell reads an unexpanded heredoc as its program, as in `bash <<'EOF'`, standard analyzes each command in the body like a top-level command. A `git reset --hard` in the body then blocks on its own rule.
@@ -611,7 +635,7 @@ In standard, an assignment or a wrapper in front of the consumer does not change
 | `nohup cat <<'EOF'` piped to `sh` | Blocked. The pipe takes the body |
 | `cat <<EOF` with `$(cat .env)` in the body | Blocked. The shell runs the substitution first |
 
-CC Safety Net skips an assignment such as `X=1`, the commands `sudo`, `env`, `command`, and `builtin`, the eight built-in [transparent wrappers](/configuration/custom-rules#transparent-wrappers), and any wrapper you declare. Strict and paranoid skip none of them, because the consumer has to be the command's first word.
+CC Safety Net skips an assignment such as `X=1`, `uv run` with its options, the commands `sudo`, `env`, `command`, and `builtin`, the eight built-in [transparent wrappers](/configuration/custom-rules#transparent-wrappers), and any wrapper you declare. Strict and paranoid skip none of them, because the consumer has to be the command's first word.
 
 ## Scripts run from a file
 
@@ -661,6 +685,7 @@ CC Safety Net leaves the file unread, and the outer command keeps its verdict, w
 - The path is not a regular file, is larger than 256 KB, holds a NUL byte, or sits under `/dev`, `/proc`, or `/sys`.
 - An earlier part of the same command may have written the path, or a directory above it.
 - The command has already read 64 scripts, nested reads included.
+- The path appears in `node`, `python`, `python2`, or `python3` inline code, or in code nested inside it. Backticks and `$( )` do not run commands in those languages, so ``node -e 'console.log(`deploy.sh`)'`` is allowed whatever `deploy.sh` says. Top-level `ruby -e` and `perl -e` still read the script, because their backticks do run commands.
 
 <Accordion title="Which earlier writes stop the read">
   CC Safety Net tracks output redirects and the operands of `cp`, `mv`, `install`, `ln`, `sed -i`, `curl`, `wget`, and `tee`. For `sed -i`, `curl`, `wget`, and `tee`, every operand counts. For `cp`, `mv`, `install`, and `ln`, only the destination counts, which is `-t` or `--target-directory` when present and otherwise every operand after the first.

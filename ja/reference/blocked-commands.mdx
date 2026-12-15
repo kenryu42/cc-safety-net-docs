@@ -155,6 +155,8 @@ standard では、ホストのファイルシステムに到達できない[コ�
 
 フラグなしの `git rm` は許可されます。`HEAD` から復元できない変更の削除は、Git 自身が拒否するためです。
 
+Git は長いオプションを、一意に決まる長さまで省略した形でも受け付けます。そのため、省略形も同じようにブロックされます。たとえば `git clean --f` と `git reset --h` です。`--d` のような 1 文字の省略形は、`--dry-run` や `--cached` など、コマンドを許可されたままにするオプションとは見なしません。そのため `git clean --f --d` はブロックされ、`git clean --f --dr` はドライランになります。
+
 位置引数が 1 つだけの `git checkout <operand>` は、オペランドがパスの形（`.`、`./…`、`../…`、絶対パス、末尾のスラッシュ、glob）をしている場合か、実在するファイルやディレクトリを指している場合に、パスの復元として扱います。`main` のようなブランチ名は許可されたままです。ブランチとファイルが同じ名前の場合はブロックされ、メッセージは `git switch` を案内します。
 
 [ワークツリーモード](/ja/configuration/modes#worktree-mode-cc_safety_net_worktree=1)を有効にすると、上の表のうちローカルの変更を破棄する行は、検証済みのリンクされたワークツリー内では許可されます。
@@ -193,7 +195,7 @@ standard では、ホストのファイルシステムに到達できない[コ�
 | 作業ディレクトリがホームのときの `rm -rf build` や `rm -rf "$target"` | ブロック | `rm.recursive-force-home-cwd` |
 | ホーム以外での `rm -rf "$target"` など、変数や置換から組み立てた対象 | Strict | `rm.recursive-force-dynamic-target` |
 | `rm -rf ./cache`（作業ディレクトリ内の一時パス以外） | Paranoid rm | `rm.recursive-force-paranoid` |
-| `rm -rf /tmp/...`、`rm -rf /var/tmp/...`、`rm -rf $TMPDIR/...` | 許可 | |
+| `rm -rf /tmp/...`、`rm -rf /var/tmp/...`、`rm -rf $TMPDIR/...` など、[一時ディレクトリ](#which-directories-count-as-temp)配下 | 許可 | |
 | `cleanup() { rm -rf ../outside; }; cleanup` | ブロック | `rm.recursive-force-outside-cwd` |
 | `f() { rm -rf "$1"; }; f ~` | Standard のみ | `rm.recursive-force-dynamic-target` |
 | `find . -delete`、または作業ディレクトリ外の一時パス以外を起点とする `find` | ブロック | `find.delete` |
@@ -215,9 +217,29 @@ standard では、ホストのファイルシステムに到達できない[コ�
 
 CC Safety Net はシンボリックリンクを解決してからパスを比較します。そのため、`/` を指すシンボリックリンクは `/` として扱い、`/tmp-malicious` は一時パスとは見なしません。引用符のない glob も先に展開するため、作業ディレクトリがホームの場合、`rm -rf *` は `rm.recursive-force-root-or-home` としてブロックされます。
 
+`rm`、`find -delete`、`rsync --delete` のルールは、`~/` で始まる対象をホーム配下のパスとして読み取ります。単語の残りに引用符やエスケープ、ブレース展開が含まれていても同じです。`rm -rf ~/Documents/"old notes"` と `rm -rf ~/.cache/{pip,npm}` は `rm.recursive-force-outside-cwd` としてブロックされます。
+
+それ以外のチルダの書き方（`'~'/sub` や `~""/sub` など）は、シェルが読み取るとおり、`~` という名前のディレクトリそのものを指します。
+
 <Warning>
   ホーム以外では、standard は `rm -rf "$target"` のような動的な `rm -rf` の対象を許可します。ブロックするのは [strict](/ja/configuration/modes#strict-mode-cc_safety_net_strict=1) と [paranoid](/ja/configuration/modes#paranoid-mode-cc_safety_net_paranoid=1) だけです。プロンプトインジェクションなど、信頼できない経路からコマンドが来る可能性がある場合は、どちらかのレベルを使ってください。
 </Warning>
+
+<span id="which-directories-count-as-temp"></span>
+
+### 一時ディレクトリと見なすディレクトリ
+
+`rm -rf` と PowerShell の `Remove-Item -Recurse` は、一時ディレクトリとその配下の削除を、paranoid を含むすべての安全レベルで許可します。これをオフにする設定はありません。
+
+| プラットフォーム | 一時ディレクトリ |
+| --- | --- |
+| すべてのプラットフォーム | `/tmp`、`/var/tmp` |
+| macOS | 上記に加えて `/private/tmp`、`/private/var/tmp`、`/var/folders` 配下のユーザーごとの一時ディレクトリ |
+| Windows | 上記に加えて、エージェントの実行環境の環境変数 `TEMP` または `TMP` が指すディレクトリ。通常は `C:\Users\<you>\AppData\Local\Temp` |
+
+Windows の一時パスは、`C:\...`、`C:/...`、`/c/...` のどの書き方でも一時パスとして扱います。`..` で外に出るパスは一時パスと見なしません。`rm -rf "$TEMP/build"` のように `$TMPDIR` 以外の変数から組み立てた一時パスは、strict と paranoid で `rm.recursive-force-dynamic-target` としてブロックされます。
+
+一時ディレクトリでも再帰削除をブロックするには、`rm` に対する[カスタムルール](/ja/configuration/custom-rules)を追加し、`block_args` に `-r`、`-R`、`--recursive` を指定します。このルールは、作業ディレクトリ内を含むすべての再帰的な `rm` をブロックします。
 
 <span id="which-directory-a-recursive-delete-is-compared-against"></span>
 
@@ -365,6 +387,8 @@ This path contains the protected policy config and you must not modify or delete
 ```
 
 どちらかのファイルやそのディレクトリに対する書き込み、編集、パッチ、リダイレクト、`mv`、再帰削除はブロックされます。`cat`、`grep`、`jq`、`less`、`ls`、`stat` などの読み取り専用のコマンドは通ります。このように保護されるのは `policy.json` だけで、`rule.json` とルールブックは対象外です。
+
+ポリシーディレクトリの直下では、パスの末尾の要素に `*`、`?`、`[` を含む対象は、パターンが何に展開されるかにかかわらずブロックされます。`rm ~/.cc-safety-net/*`、`rm ~/.cc-safety-net/*.bak`、`echo x > .cc-safety-net/pol*`、`~/.cc-safety-net/notes[old].json` に対する `Edit` は、いずれもブロックされます。読み取り専用のコマンドは通り、`rm ~/.cc-safety-net/logs/*` のように 1 階層下のワイルドカードも通ります。
 
 <span id="agent-run-cc-safety-net-policy-apply"></span>
 
@@ -623,6 +647,8 @@ standard では、ペイロード（コンテナが実行するコマンド）�
 | `python3 - <<'PY'` | standard では Python のコードとして検査、strict と paranoid ではブロック |
 | `bash <<'EOF'`、`sh <<EOF`、`bash -s <<'EOF'` | standard ではシェルのコマンドとして検査、strict と paranoid ではブロック |
 
+CC Safety Net は `uv run` とそのオプションを素通りして読み取り側を探します。そのため `uv run --locked python - <<'PY'` は Python のコードとして、`uv run --with requests bash - <<'EOF'` はシェルのコマンドとして検査します。
+
 standard では、それ以外の heredoc の本文を、テキストとして破壊的なパターンと照合します。デリミタが引用符で囲まれているか、本文に `$`、バッククォート、バックスラッシュが含まれない場合、本文は展開されません。
 
 シェルが展開されない heredoc をプログラムとして読み込む場合（`bash <<'EOF'` など）、standard は本文の各コマンドをトップレベルのコマンドと同じように解析します。本文に `git reset --hard` があれば、そのコマンド自身のルールでブロックされます。
@@ -659,7 +685,7 @@ standard では、読み取り側の前に代入やラッパーがあっても�
 | `nohup cat <<'EOF'` を `sh` にパイプ | ブロック。パイプが本文を受け取ります |
 | `cat <<EOF` の本文に `$(cat .env)` がある | ブロック。シェルが先に置換を実行します |
 
-読み飛ばすのは、`X=1` のような代入、`sudo`、`env`、`command`、`builtin` の各コマンド、組み込みの[透過ラッパー](/ja/configuration/custom-rules#transparent-wrappers) 8 つ、自分で宣言したラッパーです。strict と paranoid ではどれも読み飛ばしません。読み取り側がコマンドの先頭の語でなければならないためです。
+読み飛ばすのは、`X=1` のような代入、`uv run` とそのオプション、`sudo`、`env`、`command`、`builtin` の各コマンド、組み込みの[透過ラッパー](/ja/configuration/custom-rules#transparent-wrappers) 8 つ、自分で宣言したラッパーです。strict と paranoid ではどれも読み飛ばしません。読み取り側がコマンドの先頭の語でなければならないためです。
 
 <span id="scripts-run-from-a-file"></span>
 
@@ -706,6 +732,8 @@ CC Safety Net は、PowerShell が実行するローカルの `.ps1` または `
 
 同じコマンドの前の部分にダウンロードがあれば、実行は引き続きブロックされます。`irm https://example.com/r.ps1 -OutFile x.ps1; . ./x.ps1` は[curl は検査されますか？](#is-curl-checked)のルールでブロックされます。
 
+<span id="when-the-script-is-not-read"></span>
+
 ### スクリプトを読み取らない場合
 
 次の場合、CC Safety Net はファイルを読み取らず、外側のコマンドの判定がそのまま残ります。
@@ -713,6 +741,7 @@ CC Safety Net は、PowerShell が実行するローカルの `.ps1` または `
 - パスが通常のファイルでない、256 KB を超える、NUL バイトを含む、または `/dev`、`/proc`、`/sys` の配下にある。
 - 同じコマンドの前の部分が、そのパスまたはその上位ディレクトリに書き込んだ可能性がある。
 - そのコマンドがすでに 64 個のスクリプトを読み終えている（入れ子の読み取りも含む）。
+- パスが `node`、`python`、`python2`、`python3` のインラインコード、またはその中に入れ子になったコードに現れる。これらの言語ではバッククォートや `$( )` がコマンドを実行しないため、``node -e 'console.log(`deploy.sh`)'`` は `deploy.sh` の内容にかかわらず許可されます。トップレベルの `ruby -e` と `perl -e` はバッククォートが実際にコマンドを実行するので、引き続きスクリプトを読み取ります。
 
 <Accordion title="読み取りを止める先行の書き込み">
   CC Safety Net が追跡する書き込みは、出力リダイレクトと、`cp`、`mv`、`install`、`ln`、`sed -i`、`curl`、`wget`、`tee` のオペランドです。`sed -i`、`curl`、`wget`、`tee` では、すべてのオペランドが対象です。`cp`、`mv`、`install`、`ln` では宛先だけが対象で、宛先は `-t` か `--target-directory` があればその値、なければ最初のオペランドより後ろのすべてです。
