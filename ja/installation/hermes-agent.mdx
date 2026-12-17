@@ -11,7 +11,7 @@ keywords:
   - "hermes plugins enable"
 ---
 
-`npx -y cc-safety-net@latest install --hermes-agent` を実行すると、Hermes のホームディレクトリ内の `plugins/cc-safety-net/` に管理対象の Python プラグインが書き込まれ、`hermes` CLI で有効になります。その後、Hermes を再起動してプラグインを読み込ませてください。プラグインはフェイルクローズで動作します。つまり、解析を完了できない場合、Hermes はツール呼び出しをブロックします。この連携は macOS と Linux でのみ動作します。
+`npx -y cc-safety-net@latest install --hermes-agent` を実行すると、Hermes のホームディレクトリ内の `plugins/cc-safety-net/` に管理対象の Python プラグインが書き込まれ、`hermes` CLI で有効になります。その後、Hermes を再起動してプラグインを読み込ませてください。解析を完了できない場合、プラグインはツール呼び出しを許可し、その原因を標準エラー出力に書き出します。この連携は macOS と Linux でのみ動作します。
 
 ## Hermes Agent に CC Safety Net をインストールする
 
@@ -44,19 +44,23 @@ Hermes のホームディレクトリは `HERMES_HOME` で、未設定の場合�
 
 ## Hermes Agent のプラグインが検査する内容
 
-プラグインは `pre_tool_call` イベントのたびに、ツール呼び出しを `npx -y cc-safety-net hook --hermes-agent` に渡します。タイムアウトは 30 秒です。検査対象は `terminal`、`read_file`、`write_file`、`patch` の各ツールで、それぞれ Hermes が実行するディレクトリを基準に検査します。
+プラグインは `pre_tool_call` イベントのたびに、ツール呼び出しを `npx -y cc-safety-net hook --hermes-agent` に渡します。タイムアウトは 20 秒です。検査対象は `terminal`、`read_file`、`write_file`、`patch` の各ツールで、それぞれ Hermes が実行するディレクトリを基準に検査します。プラグインが転送するのはこの 4 つの名前だけなので、[コミュニティ製のシェルツール](/ja/configuration/custom-rules#community-shell-tools)を宣言しても Hermes Agent では効果がありません。
 
 `terminal` の呼び出しで `workdir` が `null` の場合、CC Safety Net はこれをセッションのディレクトリと見なします。Hermes がそのコマンドを実行するディレクトリと同じです。`workdir` が空または空白だけの場合や、文字列でない場合は、その呼び出しを `tool-call.malformed` として拒否します。
 
 ## Hermes Agent のチェックが失敗したときの動作
 
-プラグインはフェイルクローズで動作します。`npx` が見つからない場合や、解析を開始できない、タイムアウトする、0 以外の終了コードで終了する、出力を解釈できないといった場合は、明示的なメッセージを付けてツール呼び出しをブロックします。Hermes からツールのディレクトリを読み取れない場合は、次のメッセージでブロックします。
+`npx` が `PATH` にない場合や、解析を開始できない、20 秒を超える、0 以外の終了コードで終了する、解釈できない出力が返る場合、プラグインはツール呼び出しを許可し、その原因を標準エラー出力に書き出します。Hermes のディレクトリ参照を読み取れない場合や、プラグインが想定していない例外が起きた場合も同じ扱いです。
+
+呼び出しを通した場合、プラグインはアダプターが標準エラー出力に書き出した `CC Safety Net` の行も転送します。
+
+[`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE`](/ja/configuration/environment#block-on-hook-failure) に `1` または `true`（大文字と小文字は区別しない）を設定すると、代わりに原因を示して呼び出しをブロックします。
 
 ```text
 CC Safety Net failed closed: the Hermes file tool directory could not be read (<error>). Update cc-safety-net and reinstall the plugin with: npx -y cc-safety-net install --hermes-agent.
 ```
 
-`terminal` の呼び出しでは、メッセージの `file tool` が `session` になります。
+`terminal` の呼び出しでは、このメッセージの `file tool` が `session` になります。設定にかかわらずブロックされる判定は、[解析に失敗したときの動作](/ja/guides/security-model#what-happens-when-analysis-fails)を参照してください。
 
 <span id="hermes-agent-coverage-limits"></span>
 

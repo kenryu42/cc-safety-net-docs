@@ -16,26 +16,28 @@ standard モードは、敵対的な入力や動的な入力を確実に防げ�
 
 ## エージェント固有の制限
 
-CC Safety Net 自身が解析を完了できない場合、どの連携も呼び出しをブロックします。一方、フックのプロセスがクラッシュした、タイムアウトした、起動できなかった、あるいはプラグインの読み込みに失敗したときの動作は、エージェント次第です。「呼び出しを許可」は、フックが壊れていると何も保護されないことを意味します。表は、各エージェントのドキュメントまたはソースコードに基づく 2026 年 10 月時点の動作です。
+CC Safety Net が判定を出せないとき、どの連携もその呼び出しを許可し、何が失敗したかを示す 1 行を標準エラー出力に書き出します。[`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/ja/configuration/environment#block-on-hook-failure) を設定すると、従来どおりブロックします。どの失敗が拒否のままかは[解析に失敗したときの動作](/ja/guides/security-model#what-happens-when-analysis-fails)にまとめています。
 
-| エージェント | フックがクラッシュまたはタイムアウトした場合 | カバーされない範囲 |
+フックのプロセスがクラッシュした、タイムアウトした、起動できなかった、あるいはプラグインの読み込みに失敗したときは、エージェントが判断します。この変数では変えられません。フックが壊れていると何も保護されません。表は、各エージェントのドキュメントまたはソースコードに基づく 2026 年 10 月時点の動作です。
+
+| エージェント | フックが失敗したとき | カバーされない範囲 |
 | --- | --- | --- |
-| [Amp Code](/ja/installation/amp-code#amp-code-coverage-limits) | CC Safety Net のエラーではブロック。プラグインのクラッシュや未読み込みの場合は文書化されていない | CC Safety Net が許可した後に別のプラグインが書き換えた入力 |
+| [Amp Code](/ja/installation/amp-code#amp-code-coverage-limits) | プラグインのクラッシュや未読み込みの場合は文書化されていない | CC Safety Net が許可した後に別のプラグインが書き換えた入力 |
 | [Antigravity CLI](/ja/installation/antigravity-cli#what-the-antigravity-cli-hook-checks) | 呼び出しをブロック | コマンドとして解析するのは `run_command` と `manage_task` の `send_input` だけ |
 | [Claude Code](/ja/installation/claude-code#when-claude-code-asks-you-instead-of-blocking) | 呼び出しを許可（フェイルオープン） | `standard` では、検証できない 2 種類の拒否が代わりに承認のプロンプトになる |
 | [Codex](/ja/installation/codex#codex-coverage-limits) | 呼び出しを許可（フェイルオープン） | 実行中のセッションに入力したテキストと、呼び出しの `workdir` |
-| [Cursor](/ja/installation/cursor#what-the-cursor-hook-checks) | 呼び出しをブロック（`failClosed: true`） | コマンドとして解析するのは `Shell` の呼び出しだけ |
-| [DeepSeek Harness](/ja/installation/deepseek-harness#deepseek-harness-coverage-limits) | ガードのエラーではブロック。バンドルの読み込みに失敗すると、そのプロファイルは検査されない | `web` と `desktop` 以外のプロファイル、PTC モードの `run_code`、`terminal_send` |
+| [Cursor](/ja/installation/cursor#what-the-cursor-hook-checks) | 呼び出しを許可（`failClosed` を設定しない） | コマンドとして解析するのは `Shell` の呼び出しだけ |
+| [DeepSeek Harness](/ja/installation/deepseek-harness#deepseek-harness-coverage-limits) | バンドルの読み込みに失敗すると、そのプロファイルは検査されない | `web` と `desktop` 以外のプロファイル、PTC モードの `run_code`、`terminal_send` |
 | [Devin CLI](/ja/installation/devin-cli#devin-cli-coverage-limits) | 呼び出しを許可（フェイルオープン） | プロジェクトの `.devin/hooks.v1.json` のフック、複数の `write_to_process` 呼び出しに分割されたコマンド、Devin Cloud |
 | [Factory Droid](/ja/installation/factory-droid#factory-droid-coverage-limits) | 呼び出しを許可（フェイルオープン） | `allowManagedHooksOnly` がオンの間はすべて。`Task`、`Loop`、自動化ツールは未検証 |
 | [Gemini CLI](/ja/installation/gemini-cli) | クラッシュ、タイムアウト、不正な出力では呼び出しを許可。`npx` か `node` がない場合はブロック | エージェント固有の隙間は文書化されていない |
 | [GitHub Copilot CLI](/ja/installation/github-copilot-cli) | クラッシュ時やフックを起動できない場合はブロック。タイムアウトや不正な出力では呼び出しを許可 | エージェント固有の隙間は文書化されていない |
-| [Grok Build](/ja/installation/grok-build#what-the-grok-build-hook-checks) | 呼び出しを許可（フェイルオープン） | 何も出力せずにフックが失敗すると、呼び出しが実行される |
-| [Hermes Agent](/ja/installation/hermes-agent#hermes-agent-coverage-limits) | 呼び出しをブロック | `terminal`、`read_file`、`write_file`、`patch` 以外のツール、`!command` の入力、Windows |
+| [Grok Build](/ja/installation/grok-build#what-the-grok-build-hook-checks) | 呼び出しを許可（フェイルオープン） | エージェント固有の隙間は文書化されていない |
+| [Hermes Agent](/ja/installation/hermes-agent#hermes-agent-coverage-limits) | アナライザーが起動できない、または応答できない場合は呼び出しを許可 | `terminal`、`read_file`、`write_file`、`patch` 以外のツール、`!command` の入力、Windows |
 | [Kimi Code](/ja/installation/kimi-code#kimi-code-coverage-limits) | 呼び出しを許可（フェイルオープン） | `kimi web` と ACP のセッションにおけるセッションのディレクトリ |
-| [OpenClaw](/ja/installation/openclaw#openclaw-coverage-limits) | エラーではブロック。プラグインの読み込みに失敗すると `exec` は検査されない | ファイルツールと `apply_patch`、ワークスペース外のセッションのディレクトリ、`openclaw agent exec`、Windows |
-| [OpenCode](/ja/installation/opencode#opencode-coverage-limits) | エラーではブロック。プラグインの読み込みに失敗するとツールは検査されない | OpenCode 1.x を Windows で使う場合の、POSIX のルートから始まる `workdir` |
-| [Pi](/ja/installation/pi#what-the-pi-extension-checks) | エラーではブロック。`/reload` 中に読み込みに失敗すると Pi は検査されない | `Shell` という名前のカスタムのコマンドツール |
+| [OpenClaw](/ja/installation/openclaw#openclaw-coverage-limits) | プラグインの読み込みに失敗すると `exec` は検査されない | ファイルツールと `apply_patch`、ワークスペース外のセッションのディレクトリ、`openclaw agent exec`、Windows |
+| [OpenCode](/ja/installation/opencode#opencode-coverage-limits) | プラグインの読み込みに失敗するとツールは検査されない | OpenCode 1.x を Windows で使う場合の、POSIX のルートから始まる `workdir` |
+| [Pi](/ja/installation/pi#what-the-pi-extension-checks) | `/reload` 中に読み込みに失敗すると Pi は検査されない | 宣言するまでの、`Shell` などのカスタムコマンドツール |
 
 ## コマンド解析の制限
 
@@ -51,7 +53,7 @@ CC Safety Net 自身が解析を完了できない場合、どの連携も呼び
 
 CC Safety Net は、対応する各エージェント自身のシェルツールは把握していますが、コミュニティ製プラグインが追加するツールは知りません。そうしたツールの `command` はパースされないため、`dsh-ops` プラグインの `ops_bash` で実行する `git reset --hard` は許可されます。そのツールを[コミュニティ製のシェルツール](/ja/configuration/custom-rules#community-shell-tools)として宣言してください。
 
-これを警告するのは DeepSeek Harness だけで、[セッション中 1 回だけエージェントに通知します](/ja/installation/deepseek-harness#when-a-plugin-shell-tool-goes-unchecked)。ほかのホストは何も知らせません。
+これを警告するのは DeepSeek Harness だけで、[セッション中 1 回だけエージェントに通知します](/ja/installation/deepseek-harness#when-a-plugin-shell-tool-goes-unchecked)。ほかのホストは何も知らせません。Hermes Agent と OpenClaw は自前のツールだけを CC Safety Net に渡すため、宣言しても効果はありません。
 
 ### eval と動的実行
 

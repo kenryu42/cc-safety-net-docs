@@ -41,7 +41,7 @@ CC Safety Net は、コマンドの判定を 1 件ずつ監査ログに記録し
 - CC Safety Net は、コマンドの出力、モデルへのプロンプト、ツールの結果、会話の内容を読み取ることも保存することもありません。
 - 拒否は常に記録します。
 - 許可の判定を記録するのは、コマンドのツール呼び出しだけです。許可されたファイルの編集や読み取りは記録されません。
-- フェイルクローズのパスによるブロックも記録します。これは、解析に失敗して判定に到達できないため、CC Safety Net がコマンドをブロックした場合です。このレコードには `failureStage` と `errorCode` が設定され、`logs --suspect` はこれらのフィールドを使います。
+- 呼び出しについて判定を出せない場合も、1 件記録します。判定は `allow`、[`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/ja/configuration/environment#block-on-hook-failure) を設定していれば `deny` で、`ruleId` には `analysis.failed-closed` のように失敗の内容が入ります。`logs` は許可のレコードを隠すため、許可されたものは `logs --all` で確認します。
 
 <span id="record-schema"></span>
 
@@ -63,9 +63,9 @@ CC Safety Net は、コマンドの判定を 1 件ずつ監査ログに記録し
 | `segment` | string | 常にある | 判定の決め手になったセグメント。マスク済み |
 | `truncated` | `true` | 任意 | 長いフィールドが切り詰められた場合にだけある |
 | `reason` | string | 常にある | 人が読める判定理由 |
-| `ruleId` | string | 拒否のレコード | 呼び出しをブロックしたルールまたは[固定の拒否](/ja/reference/blocked-commands#fixed-denial-ids)の ID。許可のレコード、Copilot CLI の拒否 `Failed to parse toolArgs JSON.`、以前のバージョンが書き込んだ一部の拒否のレコードにはない |
+| `ruleId` | string | 拒否のレコードとフックの失敗 | 呼び出しをブロックしたルールまたは[固定の拒否](/ja/reference/blocked-commands#fixed-denial-ids)の ID。許可した場合はその失敗の ID。それ以外の許可のレコード、Copilot CLI の拒否 `Failed to parse toolArgs JSON.`、以前のバージョンが書き込んだ一部の拒否のレコードにはない |
 | `intent` | string | 任意 | ブロックの意図の分類 |
-| `failureStage` | string | 任意 | フェイルクローズになった検査による拒否の場合に設定される |
+| `failureStage` | string | 任意 | 検査を完了できなかった場合に設定される |
 | `errorCode` | string | 任意 | `path-canonicalization-limit`、`tool-input-limit`、`structural-shell-syntax-limit`、`unparseable-command`、`unexpected-error` のいずれか |
 | `cwd` | string \| `null` | 任意 | 作業ディレクトリ。マスク済み |
 
@@ -79,7 +79,7 @@ CC Safety Net は、長い `segment`、`toolName`、`cwd` の値を切り詰め�
 
 ### failureStage の値
 
-`failureStage` は、フェイルクローズになった検査を示します。検査は[仕組み](/ja/guides/how-it-works#what-gets-checked-in-order)に示した順に実行されます。
+`failureStage` は、完了できなかった検査を示します。これは `deny` のレコードだけでなく `allow` のレコードにも付きます。検査が始まる前の失敗、たとえば読み取れないフック入力には、`failureStage` も `errorCode` もありません。検査は[仕組み](/ja/guides/how-it-works#what-gets-checked-in-order)に示した順に実行されます。
 
 | `failureStage` | 失敗した箇所 |
 | --- | --- |

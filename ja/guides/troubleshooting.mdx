@@ -17,7 +17,7 @@ npx cc-safety-net doctor
 
 ## コマンドが検査されないまま実行される
 
-ブロックされるはずのコマンドが、何のメッセージもなく実行されてしまう状態です。エージェントの連携が存在しないか、無効になっているか、読み込まれていません。
+ブロックされるはずのコマンドが、何のメッセージもなく実行されてしまう状態です。エージェントの連携が存在しないか、無効になっているか、読み込まれていません。標準エラー出力に `CC Safety Net: could not check this tool call` が出ている場合は、検査は動いたうえで失敗しています。[CC Safety Net がツール呼び出しを検査できなかった](#cc-safety-net-could-not-check-a-tool-call)を参照してください。
 
 <Steps>
   <Step title="doctor を実行する">
@@ -53,6 +53,24 @@ npx cc-safety-net doctor
 | [OpenCode](/ja/installation/opencode#troubleshoot-opencode) | OpenCode がプラグインの失敗を報告していない |
 | [Pi](/ja/installation/pi#troubleshoot-pi) | `extensions` のフィルターが拡張機能を隠しておらず、Pi を再起動している |
 
+<span id="cc-safety-net-could-not-check-a-tool-call"></span>
+
+## CC Safety Net がツール呼び出しを検査できなかった
+
+```text
+CC Safety Net: could not check this tool call (an unexpected error); allowing it. Set CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1 to block instead.
+```
+
+その呼び出しは検査されないまま実行されました。括弧の中が、失敗した内容を示します。
+
+| 通知の表記 | 失敗した内容 |
+| --- | --- |
+| `an unexpected error` | フック、プラグイン、またはその 1 つのコマンドの解析での不具合 |
+| `unreadable hook input` | フックの入力かホストのイベントを読み取れない、またはホストがワークスペースを渡さない |
+| `an unusable session working directory` | セッションの作業ディレクトリかワークスペースのルートが、存在しない、アクセスできない、またはワークスペースの外にある |
+
+`an unexpected error` は[診断情報を集めて報告する](#collect-diagnostics-and-report-the-issue)の手順で報告してください。これらの呼び出しをブロックしたい場合は、[`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/ja/configuration/environment#block-on-hook-failure) を設定します。設定にかかわらずブロックされるものは[解析に失敗したときの動作](/ja/guides/security-model#what-happens-when-analysis-fails)にあります。
+
 ## コマンドの実行前に毎回数秒待たされる
 
 正常なチェックは 1 秒を大きく下回る時間で終わります。数秒の遅延は解析ではなく、`npx` によるパッケージの解決が原因です。Cursor、Devin CLI、Factory Droid、Grok Build、Hermes Agent、Kimi Code のグローバルフックは、呼び出しのたびに `npx -y cc-safety-net` を実行します。Claude Code と Antigravity CLI のプラグインは同梱されたコピーを実行するため、この問題は起きません。
@@ -72,13 +90,14 @@ npm cache verify
 多くの場合、原因は文書化された許可か、想定より低い安全レベルです。次の順に確認してください。
 
 1. `npx cc-safety-net explain "<the command>"` を実行します。検査したルール、実際に適用されている安全レベル、そのレベルで無効になっているルールが表示されます。
-2. レベルが `standard` なら、standard で意図的に緩めている範囲に該当する可能性があります。コマンドが敵対的な文脈から来る可能性があるなら、[strict か paranoid](/ja/configuration/modes#which-safety-level-should-i-use) を使ってください。
-3. Claude Code では、自分で承認した可能性があります。[Claude Code がブロックせずに確認を求める場合](/ja/installation/claude-code#when-claude-code-asks-you-instead-of-blocking)を参照してください。
-4. カレントディレクトリ配下の `rm -rf` のように、意図的に許可されているコマンドの可能性があります。[ブロックされるコマンド](/ja/reference/blocked-commands)を参照してください。
-5. CC Safety Net がルールの設定元を破棄すると、`npx cc-safety-net status` の判定は `degraded` になり、その設定元の拒否は適用されなくなります。[設定の復旧](/ja/configuration/recovery)を参照してください。
-6. `status` の `Project policy` の欄には、このプロジェクトでプロジェクトの `policy.json` が緩めた項目が並びます。[報告される緩和](/ja/configuration/policy#reported-weakenings)を参照してください。
-7. CC Safety Net が中身を解析しないプロキシ経由でコマンドが実行された可能性があります。`npx -y cc-safety-net rule wrapper add <command>` でそのプロキシを登録してください。
-8. エージェントがそのツールやディレクトリをカバーしていない可能性があります。[エージェント固有の制限](/ja/guides/known-limitations#agent-specific-limits)を参照してください。
+2. 標準エラー出力に `CC Safety Net: could not check this tool call` が出ていないか確認します。[CC Safety Net がツール呼び出しを検査できなかった](#cc-safety-net-could-not-check-a-tool-call)を参照してください。
+3. レベルが `standard` なら、standard で意図的に緩めている範囲に該当する可能性があります。コマンドが敵対的な文脈から来る可能性があるなら、[strict か paranoid](/ja/configuration/modes#which-safety-level-should-i-use) を使ってください。
+4. Claude Code では、自分で承認した可能性があります。[Claude Code がブロックせずに確認を求める場合](/ja/installation/claude-code#when-claude-code-asks-you-instead-of-blocking)を参照してください。
+5. カレントディレクトリ配下の `rm -rf` のように、意図的に許可されているコマンドの可能性があります。[ブロックされるコマンド](/ja/reference/blocked-commands)を参照してください。
+6. CC Safety Net がルールの設定元を破棄すると、`npx cc-safety-net status` の判定は `degraded` になり、その設定元の拒否は適用されなくなります。[設定の復旧](/ja/configuration/recovery)を参照してください。
+7. `status` の `Project policy` の欄には、このプロジェクトでプロジェクトの `policy.json` が緩めた項目が並びます。[報告される緩和](/ja/configuration/policy#reported-weakenings)を参照してください。
+8. CC Safety Net が中身を解析しないプロキシ経由でコマンドが実行された可能性があります。`npx -y cc-safety-net rule wrapper add <command>` でそのプロキシを登録してください。
+9. エージェントがそのツールやディレクトリをカバーしていない可能性があります。[エージェント固有の制限](/ja/guides/known-limitations#agent-specific-limits)を参照してください。
 
 どれにも当てはまらず、エージェントが実際の作業中にそのコマンドを実行した場合は、検出漏れとして公開の [GitHub Issue](https://github.com/kenryu42/cc-safety-net/issues) で報告してください。[バグを報告する](/ja/contributing#report-a-bug)のとおり、エージェントのトランスクリプトを添えます。すぐにブロックしたい場合は、[カスタムルール](/ja/configuration/custom-rules)を追加してください。
 
@@ -116,7 +135,7 @@ CC Safety Net could not analyze the command because it exceeds safe analysis lim
 CC Safety Net failed closed because command analysis failed unexpectedly. This is not caused by your command. Report it to the user.
 ```
 
-ブロックの原因はコマンドではなく、内部の不具合です。コマンドを書き換えても解決しません。[診断情報を集めて報告する](#collect-diagnostics-and-report-the-issue)の手順で報告してください。
+原因はコマンドではなく、内部の不具合です。エージェントがこのメッセージを受け取るのは `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` を設定している場合だけです。既定では呼び出しを許可し、[CC Safety Net がツール呼び出しを検査できなかった](#cc-safety-net-could-not-check-a-tool-call)の通知を出します。報告の手順もそちらにあります。
 
 <span id="the-tool-call-input-exceeds-8-mib"></span>
 
@@ -142,7 +161,7 @@ CC Safety Net could not check this tool call because it arrived without a usable
 CC Safety Net cannot check tool calls because the session's working directory or workspace root no longer exists, is inaccessible, is not a directory, or uses an unsupported path form. Ask the user to restart the session from an existing directory.
 ```
 
-セッションを開始したディレクトリがなくなったため、CC Safety Net はすべての呼び出しを拒否します。よくある原因は、削除された git ワークツリーです。セッションのディレクトリがワークスペースのルートの外にある場合も、似たメッセージになります。ワークスペース内の存在するディレクトリから、エージェントを起動し直してください。
+セッションを開始したディレクトリがなくなった状態です。よくある原因は、削除された git ワークツリーです。セッションのディレクトリがワークスペースのルートの外にある場合も、似たメッセージになります。`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` を設定していればすべての呼び出しを拒否し、既定では[検査されないまま実行されます](#cc-safety-net-could-not-check-a-tool-call)。ワークスペース内の存在するディレクトリから、エージェントを起動し直してください。
 
 ### 呼び出しが指定した作業ディレクトリを指す拒否
 

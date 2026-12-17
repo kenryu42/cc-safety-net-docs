@@ -48,11 +48,13 @@ keywords:
 - 对文件类和 patch 类工具，hook 检查工具输入中的受保护路径。
 - 输入被 Grok Build 截断的调用会被拒绝。Grok Build 会把工具输入截断在 128 KB，被截断的命令无法分析。
 
-hook 在会话目录下检查命令，该目录必须位于工作区根目录之内。`bash` 和 `Shell` 可以在 `workdir` 或 `working_directory` 中指定自己的目录，这个目录同样必须存在且位于工作区根目录之内。任一目录位于根目录之外或无法解析时，hook 拒绝该调用。
+hook 在会话目录下检查命令，该目录必须位于工作区根目录之内。`bash` 和 `Shell` 可以在 `workdir` 或 `working_directory` 中指定自己的目录。该目录不存在或位于工作区根目录之外时，hook 拒绝该调用。
 
 ## Grok Build 检查失败时会怎样
 
-Grok Build 的 hook 是 fail open，而且 Grok Build 没有 `failClosed` 设置。只有明确的拒绝才能阻止工具调用。hook 崩溃、超时或输出格式错误时，调用照常执行。对于自己捕获的失败，例如输入被截断或工作目录不可用，hook 仍会输出拒绝。
+Grok Build 的 hook 是 fail open，而且 Grok Build 没有 `failClosed` 设置。只有明确的拒绝才能阻止工具调用。hook 崩溃、超时或输出格式错误时，调用照常执行。对于被截断的工具输入，hook 仍会输出拒绝。
+
+CC Safety Net 无法判定时（例如会话目录或工作区根目录不可用），会输出明确的允许，并在 stderr 上打印一行说明失败原因。设置 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure) 可恢复拒绝。哪些失败仍然拒绝，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
 
 ## 从 Grok Build 卸载 CC Safety Net
 

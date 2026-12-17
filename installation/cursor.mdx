@@ -9,7 +9,7 @@ keywords:
   - "preToolUse"
 ---
 
-Run `npx -y cc-safety-net@latest install --cursor`. It adds one `preToolUse` hook to your global Cursor hooks config, `~/.cursor/hooks.json`, so the hook protects Cursor IDE and Cursor CLI sessions in every project. Then run `npx cc-safety-net doctor` to confirm the hook is active. The hook fails closed, which means Cursor denies a tool call when the hook cannot reach a decision.
+Run `npx -y cc-safety-net@latest install --cursor`. It adds one `preToolUse` hook to your global Cursor hooks config, `~/.cursor/hooks.json`, so the hook protects Cursor IDE and Cursor CLI sessions in every project. Then run `npx cc-safety-net doctor` to confirm the hook is active. When the hook cannot reach a verdict, Cursor runs the tool call.
 
 ## Install CC Safety Net in Cursor
 
@@ -33,10 +33,10 @@ When the hook is in place, the Cursor row in the `doctor` output reads `Detected
 The installer writes this entry under `hooks.preToolUse` in `~/.cursor/hooks.json`, inside a `"version": 1` document:
 
 ```json
-{ "command": "npx -y cc-safety-net hook --cursor", "timeout": 30, "failClosed": true }
+{ "command": "npx -y cc-safety-net hook --cursor", "timeout": 30 }
 ```
 
-If install does not recognize the file's version or shape, it fails with an error instead of rewriting the file. Running the install again leaves one managed entry and removes duplicates.
+If install does not recognize the file's version or shape, it fails with an error instead of rewriting the file. Running the install again leaves one managed entry, removes duplicates, and drops `failClosed` from an entry that still sets it.
 
 ## What the Cursor hook checks
 
@@ -44,7 +44,9 @@ The hook checks Cursor's `Shell` tool calls and analyzes each command before it 
 
 ## What happens when the Cursor check fails
 
-The entry sets `failClosed: true`, so Cursor denies a tool call the hook could not decide. The hook has a 30-second `timeout`.
+The managed entry does not set `failClosed`, so Cursor runs a tool call when the hook crashes, its program is missing, or it runs past the 30-second `timeout`.
+
+CC Safety Net also allows a call it could not decide and names the failure on stderr. Set [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/configuration/environment#block-on-hook-failure) to block those. Cursor still runs the call in the three cases above. [What happens when analysis fails](/guides/security-model#what-happens-when-analysis-fails) lists which failures still deny.
 
 ## Uninstall CC Safety Net from Cursor
 
@@ -63,11 +65,11 @@ If /plugins in cursor-agent still lists CC Safety Net as installed, uninstall it
 
 ## Other ways Cursor can run CC Safety Net
 
-Cursor can run CC Safety Net through two more routes. `install --cursor` sets up neither of them. If one of them runs while the hook is also in place, Cursor checks every tool call twice. `doctor` reports both routes, but it cannot tell whether Cursor runs them.
+Cursor can run CC Safety Net through two more routes. `install --cursor` sets up neither of them. If one of them runs while the hook is also in place, Cursor checks every tool call twice.
 
 ### Cursor through the Claude Code plugin
 
-The [Claude Code plugin](/installation/claude-code) also includes a Cursor plugin with the same `failClosed` hook. Cursor runs it when it imports Claude Code plugins. Cursor imports them only from `<home>/.claude`, so this route ignores `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PLUGIN_CACHE_DIR`.
+The [Claude Code plugin](/installation/claude-code) also includes a Cursor plugin that runs the same check. Cursor runs it when it imports Claude Code plugins. Cursor imports them only from `<home>/.claude`, so this route ignores `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PLUGIN_CACHE_DIR`.
 
 When the `install --cursor` hook is also configured, `doctor` prints:
 
@@ -75,7 +77,7 @@ When the `install --cursor` hook is also configured, `doctor` prints:
 Warning (Cursor): The Claude Code plugin also runs this check in Cursor, so every tool call is checked twice. Cursor runs the Claude Code plugin only while it imports Claude Code plugins, which doctor cannot check. If Cursor runs it, run `cc-safety-net uninstall --cursor` to remove this hook.
 ```
 
-When the plugin is the only route, `doctor` counts Cursor as `Configured` and warns that Cursor runs the plugin only while it imports Claude Code plugins. If Cursor stops importing them, run `install --cursor`. In this case [`update`](/reference/cli/update) does not add the `npx` hook, and the install selector shows Cursor as `already installed`.
+When the plugin is the only route, `doctor` counts Cursor as `Configured` and repeats that caveat. If Cursor stops importing the plugins, run `install --cursor`. In this case [`update`](/reference/cli/update) does not add the `npx` hook, and the install selector shows Cursor as `already installed`.
 
 ### Cursor through a native Cursor plugin
 
@@ -87,10 +89,10 @@ You can also add CC Safety Net to Cursor as a native Cursor plugin through `curs
 Warning (Cursor): The Cursor plugin also runs this check, so every tool call is checked twice. Cursor records enabled plugins on your Cursor account, which doctor cannot check, and keeps a plugin's files after it is uninstalled. Cursor pins marketplace plugins to the commit they were added at, so `cc-safety-net update` cannot update this plugin, while the npx hook (`cc-safety-net install --cursor`) stays current. If the plugin is installed, run `cc-safety-net uninstall --cursor`, uninstall CC Safety Net from /plugins in cursor-agent, then run `cc-safety-net install --cursor`.
 ```
 
-When the plugin is the only route, `doctor` counts Cursor as `Configured`. It still warns that it cannot check whether the plugin is enabled and that `update` cannot update the plugin. If `/plugins` in `cursor-agent` does not list CC Safety Net as installed, run `install --cursor`. In this case `update` does not add the `npx` hook.
+When the plugin is the only route, `doctor` counts Cursor as `Configured` and repeats the same caveats. If `/plugins` in `cursor-agent` does not list CC Safety Net as installed, run `install --cursor`. In this case `update` does not add the `npx` hook.
 
 ## Troubleshoot the Cursor hook
 
-- **`doctor` warns about a hook entry that changed.** You or another tool edited the managed entry, for example its `timeout` or `failClosed`. Run `install --cursor` again to rewrite it. [Managed hook drift](/reference/cli/doctor#managed-hook-drift) lists the warnings.
+- **`doctor` warns about a hook entry that changed.** You or another tool edited the managed entry, for example its `timeout`. An entry that still sets `failClosed` reports `Managed hook sets "failClosed": true, so Cursor blocks every tool call when the hook cannot run; reinstall to repair`. Run `install --cursor` again to rewrite it, and see [Managed hook drift](/reference/cli/doctor#managed-hook-drift).
 - **`doctor` reports `Failed to parse Cursor hooks config`.** `~/.cursor/hooks.json` is not valid JSON. Fix the file, then run the install again. See [Hook config parse errors](/reference/cli/doctor#hook-config-parse-errors).
 - **The selector shows Cursor as `CLI not installed`.** The selector looks for `cursor`, then `cursor-agent`, on your `PATH`. Put one of the two there.

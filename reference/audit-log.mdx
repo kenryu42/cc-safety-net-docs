@@ -39,7 +39,7 @@ Each line records one allowed or blocked command decision: the command, the segm
 - CC Safety Net never reads or stores command output, model prompts, tool results, or conversation content.
 - CC Safety Net always records denials.
 - It records allowed decisions only for command tool calls. An allowed file edit or read produces no record.
-- It also records blocks from the fail-closed path. These happen when analysis fails and CC Safety Net blocks the command because it cannot reach a verdict. The `failureStage` and `errorCode` fields mark them, and `logs --suspect` uses those fields.
+- When CC Safety Net cannot reach a verdict on a call, it records that once. The decision is `allow`, or `deny` with [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/configuration/environment#block-on-hook-failure) set, and `ruleId` names the failure, such as `analysis.failed-closed`. `logs` hides allow records, so `logs --all` finds the allowed ones.
 
 ## Record schema
 
@@ -59,9 +59,9 @@ Each line records one allowed or blocked command decision: the command, the segm
 | `segment` | string | always | The segment that drove the decision, redacted |
 | `truncated` | `true` | optional | Present only when a long field was cut |
 | `reason` | string | always | The human-readable decision reason |
-| `ruleId` | string | deny records | The id of the rule or [fixed denial](/reference/blocked-commands#fixed-denial-ids) that blocked the call. Absent on allow records, on the Copilot CLI deny `Failed to parse toolArgs JSON.`, and on some deny records that earlier versions wrote |
+| `ruleId` | string | deny records and hook failures | The id of the rule or [fixed denial](/reference/blocked-commands#fixed-denial-ids) that blocked the call, or the failure that allowed it. Absent on other allow records, on the Copilot CLI deny `Failed to parse toolArgs JSON.`, and on some deny records that earlier versions wrote |
 | `intent` | string | optional | The block intent classification |
-| `failureStage` | string | optional | Set when the denial came from a check that failed closed |
+| `failureStage` | string | optional | Set when a check could not finish |
 | `errorCode` | string | optional | One of `path-canonicalization-limit`, `tool-input-limit`, `structural-shell-syntax-limit`, `unparseable-command`, `unexpected-error` |
 | `cwd` | string \| `null` | optional | The working directory, redacted |
 
@@ -75,7 +75,7 @@ CC Safety Net cuts long `segment`, `toolName`, and `cwd` values and sets `trunca
 
 ### failureStage values
 
-`failureStage` names the check that failed closed. The checks run in the order on [How it works](/guides/how-it-works#what-gets-checked-in-order).
+`failureStage` names the check that could not finish, on an `allow` record as well as a `deny`. A failure before the checks start, such as unreadable hook input, has neither `failureStage` nor `errorCode`. The checks run in the order on [How it works](/guides/how-it-works#what-gets-checked-in-order).
 
 | `failureStage` | Where the failure happened |
 | --- | --- |

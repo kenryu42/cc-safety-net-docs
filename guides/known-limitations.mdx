@@ -14,26 +14,28 @@ Standard mode is best-effort for adversarial or dynamic input. Several limits be
 
 ## Agent-specific limits
 
-Every integration blocks a call when CC Safety Net itself cannot finish analyzing it. When the hook process crashes, times out, or cannot start, or the plugin fails to load, the agent decides. "Allows the call" means a broken hook protects nothing. The table reflects each agent's documentation or source code as of October 2026.
+When CC Safety Net cannot reach a verdict, every integration allows the call and prints one stderr line naming what failed. [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/configuration/environment#block-on-hook-failure) restores the block, and [what happens when analysis fails](/guides/security-model#what-happens-when-analysis-fails) lists the failures that still deny.
 
-| Agent | If the hook crashes or times out | What is not covered |
+When the hook process crashes, times out, or cannot start, or the plugin fails to load, the agent decides, and that variable cannot change it. A broken hook protects nothing. The table reflects each agent's documentation or source code as of October 2026.
+
+| Agent | When the hook fails | What is not covered |
 | --- | --- | --- |
-| [Amp Code](/installation/amp-code#amp-code-coverage-limits) | Blocks on a CC Safety Net error. Undocumented for a crashed or unloaded plugin | Input another plugin rewrites after CC Safety Net allowed it |
+| [Amp Code](/installation/amp-code#amp-code-coverage-limits) | Undocumented for a crashed or unloaded plugin | Input another plugin rewrites after CC Safety Net allowed it |
 | [Antigravity CLI](/installation/antigravity-cli#what-the-antigravity-cli-hook-checks) | Blocks the call | Only `run_command` and `manage_task` `send_input` are analyzed as commands |
 | [Claude Code](/installation/claude-code#when-claude-code-asks-you-instead-of-blocking) | Allows the call (fail-open) | At `standard`, two unverifiable denials become an approval prompt instead |
 | [Codex](/installation/codex#codex-coverage-limits) | Allows the call (fail-open) | Text typed into a running session, and the call's `workdir` |
-| [Cursor](/installation/cursor#what-the-cursor-hook-checks) | Blocks the call (`failClosed: true`) | Only `Shell` calls are analyzed as commands |
-| [DeepSeek Harness](/installation/deepseek-harness#deepseek-harness-coverage-limits) | Blocks on a guard error. A bundle that fails to load leaves the profile unchecked | Profiles other than `web` and `desktop`, `run_code` in PTC mode, `terminal_send` |
+| [Cursor](/installation/cursor#what-the-cursor-hook-checks) | Allows the call (no `failClosed`) | Only `Shell` calls are analyzed as commands |
+| [DeepSeek Harness](/installation/deepseek-harness#deepseek-harness-coverage-limits) | A bundle that fails to load leaves the profile unchecked | Profiles other than `web` and `desktop`, `run_code` in PTC mode, `terminal_send` |
 | [Devin CLI](/installation/devin-cli#devin-cli-coverage-limits) | Allows the call (fail-open) | Project `.devin/hooks.v1.json` hooks, commands split across `write_to_process` calls, Devin Cloud |
 | [Factory Droid](/installation/factory-droid#factory-droid-coverage-limits) | Allows the call (fail-open) | Everything while `allowManagedHooksOnly` is on. `Task`, `Loop`, and automation tools are unverified |
 | [Gemini CLI](/installation/gemini-cli) | Allows the call on a crash, timeout, or invalid output. Blocks if `npx` or `node` is missing | No agent-specific gap is documented |
 | [GitHub Copilot CLI](/installation/github-copilot-cli) | Blocks on a crash or when the hook cannot start. Allows the call on a timeout or invalid output | No agent-specific gap is documented |
-| [Grok Build](/installation/grok-build#what-the-grok-build-hook-checks) | Allows the call (fail-open) | A hook failure that prints nothing lets the call run |
-| [Hermes Agent](/installation/hermes-agent#hermes-agent-coverage-limits) | Blocks the call | Tools other than `terminal`, `read_file`, `write_file`, and `patch`, `!command` input, Windows |
+| [Grok Build](/installation/grok-build#what-the-grok-build-hook-checks) | Allows the call (fail-open) | No agent-specific gap is documented |
+| [Hermes Agent](/installation/hermes-agent#hermes-agent-coverage-limits) | Allows the call when the analyzer cannot run or answer | Tools other than `terminal`, `read_file`, `write_file`, and `patch`, `!command` input, Windows |
 | [Kimi Code](/installation/kimi-code#kimi-code-coverage-limits) | Allows the call (fail-open) | The session directory in `kimi web` and ACP sessions |
-| [OpenClaw](/installation/openclaw#openclaw-coverage-limits) | Blocks on an error. A plugin that fails to load leaves `exec` unchecked | File tools and `apply_patch`, a session directory outside the workspace, `openclaw agent exec`, Windows |
-| [OpenCode](/installation/opencode#opencode-coverage-limits) | Blocks on an error. A plugin that fails to load leaves tools unchecked | A POSIX-rooted `workdir` on Windows with OpenCode 1.x |
-| [Pi](/installation/pi#what-the-pi-extension-checks) | Blocks on an error. A load failure during `/reload` leaves Pi unchecked | Custom command tools named `Shell` |
+| [OpenClaw](/installation/openclaw#openclaw-coverage-limits) | A plugin that fails to load leaves `exec` unchecked | File tools and `apply_patch`, a session directory outside the workspace, `openclaw agent exec`, Windows |
+| [OpenCode](/installation/opencode#opencode-coverage-limits) | A plugin that fails to load leaves tools unchecked | A POSIX-rooted `workdir` on Windows with OpenCode 1.x |
+| [Pi](/installation/pi#what-the-pi-extension-checks) | A load failure during `/reload` leaves Pi unchecked | A custom command tool such as `Shell`, until you declare it |
 
 ## Command-analysis limits
 
@@ -49,7 +51,7 @@ CC Safety Net analyzes a tool that runs a command for you, such as `rtk git rese
 
 CC Safety Net knows each supported agent's own shell tools, but not the ones a community plugin adds. It never parses such a tool's `command`, so the `dsh-ops` plugin's `ops_bash` running `git reset --hard` is allowed. Declare the tool as a [community shell tool](/configuration/custom-rules#community-shell-tools).
 
-Only DeepSeek Harness warns about this, by [telling the agent once per session](/installation/deepseek-harness#when-a-plugin-shell-tool-goes-unchecked). Other hosts say nothing.
+Only DeepSeek Harness warns about this, by [telling the agent once per session](/installation/deepseek-harness#when-a-plugin-shell-tool-goes-unchecked). Other hosts say nothing. A declaration has no effect on Hermes Agent and OpenClaw, which pass CC Safety Net only their own tools.
 
 ### eval and dynamic execution
 

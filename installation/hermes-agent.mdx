@@ -11,7 +11,7 @@ keywords:
   - "hermes plugins enable"
 ---
 
-Run `npx -y cc-safety-net@latest install --hermes-agent`. It writes a managed Python plugin into `plugins/cc-safety-net/` inside the Hermes home directory and enables it with the `hermes` CLI. Then restart Hermes to load the plugin. The plugin fails closed, which means Hermes blocks the tool call when the analysis cannot finish. This integration runs on macOS and Linux only.
+Run `npx -y cc-safety-net@latest install --hermes-agent`. It writes a managed Python plugin into `plugins/cc-safety-net/` inside the Hermes home directory and enables it with the `hermes` CLI. Then restart Hermes to load the plugin. When the analysis cannot finish, the plugin lets the tool call run and reports the cause on stderr. This integration runs on macOS and Linux only.
 
 ## Install CC Safety Net in Hermes Agent
 
@@ -40,19 +40,23 @@ The Hermes home is `HERMES_HOME`, or `~/.hermes` when that is unset. When that d
 
 ## What the Hermes Agent plugin checks
 
-On each `pre_tool_call` event, the plugin sends the tool call to `npx -y cc-safety-net hook --hermes-agent` with a 30-second timeout. It checks the `terminal`, `read_file`, `write_file`, and `patch` tools, each in the directory Hermes would run it in.
+On each `pre_tool_call` event, the plugin sends the tool call to `npx -y cc-safety-net hook --hermes-agent` with a 20-second timeout. It checks the `terminal`, `read_file`, `write_file`, and `patch` tools, each in the directory Hermes would run it in. It forwards only those four names, so a [community shell tool](/configuration/custom-rules#community-shell-tools) you declare has no effect in Hermes Agent.
 
 On a `terminal` call, CC Safety Net reads a `workdir` of `null` as the session directory, the same directory Hermes runs the command in. A `workdir` that is blank or not a string denies the call as `tool-call.malformed`.
 
 ## What happens when the Hermes Agent check fails
 
-The plugin fails closed. When `npx` is missing, or the analysis cannot start, times out, exits non-zero, or returns unreadable output, the plugin blocks the tool call with an explicit message. When it cannot read the tool's directory from Hermes, it blocks the call with:
+When `npx` is not on `PATH`, or the analysis cannot start, runs past 20 seconds, exits non-zero, or returns output the plugin cannot read, the plugin lets the tool call run and names the cause on stderr. A Hermes directory lookup it cannot read, and any error it did not expect, get the same answer.
+
+On a call it lets through, the plugin also forwards the `CC Safety Net` lines the adapter printed on stderr.
+
+Set [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE`](/configuration/environment#block-on-hook-failure) to `1` or `true`, in any case, and the plugin blocks the call with the cause named instead:
 
 ```text
 CC Safety Net failed closed: the Hermes file tool directory could not be read (<error>). Update cc-safety-net and reinstall the plugin with: npx -y cc-safety-net install --hermes-agent.
 ```
 
-For a `terminal` call, the message says `session` in place of `file tool`.
+For a `terminal` call, that message says `session` in place of `file tool`. [What happens when analysis fails](/guides/security-model#what-happens-when-analysis-fails) lists the verdicts that block either way.
 
 ## Hermes Agent coverage limits
 

@@ -39,13 +39,23 @@ An invalid configuration never denies ordinary work on its own. CC Safety Net dr
 
 ## What happens when analysis fails
 
-When analysis of one tool call cannot finish, CC Safety Net denies that call instead of letting it run:
+When CC Safety Net cannot reach a verdict on a tool call, it allows the call and prints one line on stderr naming what failed:
 
-- An unexpected analyzer error produces a deny with a "failed closed" reason.
-- CC Safety Net denies malformed hook input, and any command too large or too deeply nested to analyze, at every safety level, standard included. A command that hits an analysis budget gets a reason that tells the agent to simplify or split it.
-- Strict and paranoid also deny a command the parser cannot read. Standard lets safe-looking unparseable text through and still scans it for destructive patterns.
+```text
+CC Safety Net: could not check this tool call (an unexpected error); allowing it. Set CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1 to block instead.
+```
 
-This depends on the host honoring the deny. Grok Build, Factory Droid, and Devin CLI fail open by design, so a hook that crashes, times out, or prints nothing lets the call run. [Known limitations](/guides/known-limitations) lists each host's behavior.
+CC Safety Net cannot tell a crash on one command from a broken install that crashes on every call. A command whose text crashes the analyzer therefore runs unchecked. [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/configuration/environment#block-on-hook-failure) restores the block, and [CC Safety Net could not check a tool call](/guides/troubleshooting#cc-safety-net-could-not-check-a-tool-call) lists what can fail.
+
+A verdict about the call itself still denies it, at every safety level:
+
+- Input past an analysis or size limit.
+- A call that arrives with no usable tool name or arguments.
+- A requested working directory CC Safety Net cannot use.
+
+Strict and paranoid also deny a command the parser cannot read. Standard lets safe-looking unparseable text through and still scans it for destructive patterns.
+
+When the hook process never starts, the host kills it at its timeout, or a host fails to load the plugin, the host decides and no CC Safety Net setting changes that. [Known limitations](/guides/known-limitations) lists each host's behavior.
 
 ## What redaction hides and what it keeps
 
@@ -57,7 +67,7 @@ Redaction matches known credential shapes only. It keeps absolute paths, project
 
 | Attack | What the attacker tries | What stops it |
 | --- | --- | --- |
-| Parser tricks | Hide a destructive payload behind unusual quoting, nested substitution, or operator ambiguity | The parser leaves variables unexpanded, so dynamic targets stay visible. Strict and paranoid deny commands they cannot parse, and a parser error denies the call |
+| Parser tricks | Hide a destructive payload behind unusual quoting, nested substitution, or operator ambiguity | The parser leaves variables unexpanded, so dynamic targets stay visible. Strict and paranoid deny commands they cannot parse |
 | Wrappers and interpreters | Hide a destructive command behind `sudo`, `env`, `bash -c`, `cmd /c`, `pwsh -c`, or an interpreter one-liner | CC Safety Net strips wrappers and re-analyzes the inner command or script. It blocks a recursive delete it cannot read inside `cmd` or PowerShell. Declare any other proxy as a [transparent wrapper](/configuration/custom-rules#transparent-wrappers) |
 | Sensitive-file access | Read `.env`, `~/.ssh/id_*`, or `~/.aws/credentials` through a command, file tool, search, or patch | [Secret protection](/reference/secret-protection) covers those shapes for a fixed set of credential files plus your deny paths. It is not a general read boundary |
 | Malicious rulebook | Serve a harmful rulebook from a GitHub source | `rule add` and `rule update` pin the source to a commit, refuse redirects, and validate the content. The vendored file lands in your repository for review. A rulebook can add blocking rules but cannot remove built-in ones |

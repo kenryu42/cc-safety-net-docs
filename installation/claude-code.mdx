@@ -8,6 +8,7 @@ keywords:
   - "plugin"
   - "CLAUDE_CONFIG_DIR"
   - "CLAUDE_CODE_PLUGIN_CACHE_DIR"
+  - "PreSkillShellCommand"
   - "coding-cli"
 ---
 
@@ -50,7 +51,12 @@ Claude Code writes the plugin under `$CLAUDE_CONFIG_DIR` when that variable is s
 
 ## What the Claude Code hook checks
 
-The plugin runs `cc-safety-net hook --coding-cli` on Claude Code's `PreToolUse` event, before each tool call. See [`hook`](/reference/cli/hook) for every flag.
+The plugin runs `cc-safety-net hook --coding-cli` on two Claude Code events. See [`hook`](/reference/cli/hook) for every flag.
+
+| Event | What it checks |
+| --- | --- |
+| `PreToolUse` | Each tool call, before it runs |
+| `PreSkillShellCommand` | Shell commands a skill or slash command injects while it loads, written as `!` lines or blocks. Claude Code sends this event from version 2.1.332. Earlier versions run those commands without calling any hook |
 
 ## Claude Code permission modes and bypass mode
 
@@ -58,11 +64,11 @@ A deny from CC Safety Net still blocks the tool call in Claude Code's `default`,
 
 ## When Claude Code asks you instead of blocking
 
-The Coding CLI hook is the only hook that can answer something other than allow or deny. In Claude Code's `default`, `acceptEdits`, `plan`, and `auto` permission modes, when the `standard` safety level cannot verify a command, the hook answers `hookSpecificOutput.permissionDecision: "ask"`. Claude Code then prompts you to approve the command.
+The Coding CLI hook is the only hook that can answer something other than allow or deny. On `PreToolUse`, in Claude Code's `default`, `acceptEdits`, `plan`, and `auto` permission modes, when the `standard` safety level cannot verify a command, the hook answers `hookSpecificOutput.permissionDecision: "ask"`. Claude Code then prompts you to approve the command.
 
 - In `auto`, Claude Code's classifier can still deny such a call. It cannot approve the call without the prompt.
-- In every other permission mode, the hook denies instead of asking.
-- Only two denials become a prompt, and only at the `standard` level. Every other denial stays a deny. At `strict` and `paranoid`, the hook never asks.
+- In every other permission mode, and on `PreSkillShellCommand` in every mode, the hook denies instead of asking. Nothing can answer an `ask` on the skill event.
+- At `strict` and `paranoid`, the hook never asks. Every other denial stays a deny.
 - The audit log still records the call as a denial.
 
 The two denials that can ask:
@@ -72,11 +78,13 @@ The two denials that can ask:
 | The `raw-text.dangerous-command` rule, which fires when a command CC Safety Net could not parse still reads as destructive | Never at `standard` |
 | The reason `shell execution source cannot be verified safely. Use a literal command string or ask the user to run it manually.` | When the command's raw text also holds a destructive pattern, or when the unverifiable source feeds a bare shell reading stdin, such as `sh -` |
 
-No other agent asks. A host that does not prompt on `ask` would run the command, so every other hook answers deny. [When the message asks instead of blocking](/guides/how-it-works#when-the-message-asks-instead-of-blocking) shows the prompt text.
+No other agent asks, because a host that does not prompt on `ask` would run the command. [When the message asks instead of blocking](/guides/how-it-works#when-the-message-asks-instead-of-blocking) shows the prompt text.
 
 ## What happens when the Claude Code check fails
 
-Claude Code hooks fail open by default. If the hook crashes, times out (600 seconds by default), cannot start, or prints invalid output, Claude Code runs the tool call anyway. Errors CC Safety Net catches itself still block, because the hook prints a deny. Claude Code v2.1.295 and later can block on hook failure with `"onFailure": "block"`, but the CC Safety Net plugin does not set it.
+When CC Safety Net cannot reach a verdict, it allows the tool call and prints one stderr line naming what failed. [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/configuration/environment#block-on-hook-failure) restores the block, and [what happens when analysis fails](/guides/security-model#what-happens-when-analysis-fails) says which failures still deny.
+
+Claude Code hooks fail open. When the hook never starts, Claude Code kills it at its timeout (600 seconds by default), or the plugin fails to load, Claude Code runs the tool call, and the variable does not reach that case. Claude Code v2.1.295 and later can block on hook failure with `"onFailure": "block"`, but the plugin does not set it.
 
 ## Uninstall CC Safety Net from Claude Code
 

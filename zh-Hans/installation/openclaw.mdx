@@ -11,7 +11,7 @@ keywords:
   - "exec"
 ---
 
-需要 macOS 或 Linux 上的 OpenClaw 2026.8.1 或更高版本。运行 `npx -y cc-safety-net@latest install --openclaw`，它会通过 OpenClaw 自己的 CLI 把 CC Safety Net 安装为 OpenClaw 插件，并确认插件已加载。然后重启 OpenClaw Gateway。插件检查 `exec` 调用，并且是 fail closed。
+需要 macOS 或 Linux 上的 OpenClaw 2026.8.1 或更高版本。运行 `npx -y cc-safety-net@latest install --openclaw`，它会通过 OpenClaw 自己的 CLI 把 CC Safety Net 安装为 OpenClaw 插件，并确认插件已加载。然后重启 OpenClaw Gateway。插件检查 `exec` 调用。
 
 ## 在 OpenClaw 中安装 CC Safety Net
 
@@ -64,11 +64,13 @@ OpenClaw reports the cc-safety-net plugin with status "disabled"; run `openclaw 
 
 ## OpenClaw 插件检查什么
 
-OpenClaw 把 CC Safety Net 作为进程内插件加载。插件只检查 `exec` 工具，并以智能体的工作区目录为基准。它不检查 OpenClaw 的文件类工具。
+OpenClaw 把 CC Safety Net 作为进程内插件加载。插件只检查 `exec` 工具，并以智能体的工作区目录为基准。它不检查 OpenClaw 的文件类工具。插件只订阅 `exec`，因此声明[社区 shell 工具](/zh-Hans/configuration/custom-rules#community-shell-tools)在 OpenClaw 中没有效果。
 
 ## OpenClaw 检查失败时会怎样
 
-插件是 fail closed。以下情况下，插件会阻止 `exec` 调用：无法解析智能体的工作区、`workdir` 解析到工作区之外，或调用指定的执行 host 不是 `auto` 或 `gateway`（例如 `sandbox` 或 `node`）。插件抛出异常时，OpenClaw 会阻止该调用。
+`host` 既不是 `auto` 也不是 `gateway` 的 `exec` 调用（例如 `sandbox` 或 `node`），以及 `workdir` 解析到智能体工作区之外的调用，插件都会阻止。无法解析该工作区本身，或者插件抛出异常时，则会放行调用，并在 stderr 上打印一条通知。
+
+设置 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure) 可改为阻止。无论怎么设置都会阻止的判定，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
 
 如果 Gateway 启动时插件加载失败，Gateway 会在没有插件的情况下继续运行，`exec` 不经检查就会执行。重启后，请用 `openclaw plugins inspect cc-safety-net --runtime` 确认插件已加载。
 

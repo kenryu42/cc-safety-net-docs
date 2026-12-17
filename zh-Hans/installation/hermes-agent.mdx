@@ -11,7 +11,7 @@ keywords:
   - "hermes plugins enable"
 ---
 
-运行 `npx -y cc-safety-net@latest install --hermes-agent`。它会把托管的 Python 插件写入 Hermes 主目录下的 `plugins/cc-safety-net/`，并用 `hermes` CLI 启用它。然后重启 Hermes，加载插件。插件是 fail closed：分析无法完成时，Hermes 会阻止工具调用。此集成仅支持 macOS 和 Linux。
+运行 `npx -y cc-safety-net@latest install --hermes-agent`。它会把托管的 Python 插件写入 Hermes 主目录下的 `plugins/cc-safety-net/`，并用 `hermes` CLI 启用它。然后重启 Hermes，加载插件。分析无法完成时，插件会放行工具调用，并在 stderr 上报告原因。此集成仅支持 macOS 和 Linux。
 
 ## 在 Hermes Agent 中安装 CC Safety Net
 
@@ -44,19 +44,23 @@ Hermes 主目录取 `HERMES_HOME`，未设置时为 `~/.hermes`。如果该目�
 
 ## Hermes Agent 插件检查什么
 
-每次 `pre_tool_call` 事件发生时，插件把工具调用发送给 `npx -y cc-safety-net hook --hermes-agent`，超时为 30 秒。它检查 `terminal`、`read_file`、`write_file` 和 `patch` 工具，并且都在 Hermes 实际运行该工具的目录下检查。
+每次 `pre_tool_call` 事件发生时，插件把工具调用发送给 `npx -y cc-safety-net hook --hermes-agent`，超时为 20 秒。它检查 `terminal`、`read_file`、`write_file` 和 `patch` 工具，并且都在 Hermes 实际运行该工具的目录下检查。插件只转发这四个名称，因此声明[社区 shell 工具](/zh-Hans/configuration/custom-rules#community-shell-tools)在 Hermes Agent 中没有效果。
 
 `terminal` 调用的 `workdir` 为 `null` 时，CC Safety Net 把它当作会话目录，也就是 Hermes 实际运行该命令的目录。`workdir` 为空白或不是字符串时，CC Safety Net 以 `tool-call.malformed` 拒绝该调用。
 
 ## Hermes Agent 检查失败时会怎样
 
-插件是 fail closed。缺少 `npx`，或者分析无法启动、超时、以非零状态退出、返回无法读取的输出时，插件会用明确的消息阻止工具调用。无法从 Hermes 读取工具所在的目录时，插件以下面的消息阻止调用：
+`npx` 不在 `PATH` 上，或者分析无法启动、运行超过 20 秒、以非零状态退出、返回插件无法读取的输出时，插件会放行工具调用，并在 stderr 上指出原因。无法读取 Hermes 的目录查询结果，以及插件未预料到的错误，也按同样方式处理。
+
+放行一次调用时，插件还会转发适配器打印到 stderr 的 `CC Safety Net` 行。
+
+把 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE`](/zh-Hans/configuration/environment#block-on-hook-failure) 设为 `1` 或 `true`（不区分大小写），插件就会改为阻止调用，并指出原因：
 
 ```text
 CC Safety Net failed closed: the Hermes file tool directory could not be read (<error>). Update cc-safety-net and reinstall the plugin with: npx -y cc-safety-net install --hermes-agent.
 ```
 
-对于 `terminal` 调用，消息中的 `file tool` 换成 `session`。
+对于 `terminal` 调用，这条消息中的 `file tool` 换成 `session`。无论怎么设置都会阻止的判定，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
 
 <span id="hermes-agent-coverage-limits"></span>
 

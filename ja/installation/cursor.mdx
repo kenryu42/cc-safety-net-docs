@@ -9,7 +9,7 @@ keywords:
   - "preToolUse"
 ---
 
-`npx -y cc-safety-net@latest install --cursor` を実行します。グローバルな Cursor のフック設定 `~/.cursor/hooks.json` に `preToolUse` フックが 1 つ追加され、すべてのプロジェクトの Cursor IDE と Cursor CLI のセッションが保護されます。その後、`npx cc-safety-net doctor` を実行してフックが有効か確認してください。このフックはフェイルクローズです。つまり、フックが判定を出せなかったツール呼び出しを Cursor は拒否します。
+`npx -y cc-safety-net@latest install --cursor` を実行します。グローバルな Cursor のフック設定 `~/.cursor/hooks.json` に `preToolUse` フックが 1 つ追加され、すべてのプロジェクトの Cursor IDE と Cursor CLI のセッションが保護されます。その後、`npx cc-safety-net doctor` を実行してフックが有効か確認してください。フックが判定を出せなかったツール呼び出しは、Cursor がそのまま実行します。
 
 ## Cursor に CC Safety Net をインストールする
 
@@ -33,10 +33,10 @@ keywords:
 インストーラーは、`~/.cursor/hooks.json` の `"version": 1` ドキュメント内の `hooks.preToolUse` に、次のエントリを書き込みます。
 
 ```json
-{ "command": "npx -y cc-safety-net hook --cursor", "timeout": 30, "failClosed": true }
+{ "command": "npx -y cc-safety-net hook --cursor", "timeout": 30 }
 ```
 
-ファイルのバージョンや構造を認識できない場合、インストールはファイルを書き換えず、エラーで失敗します。インストールを再実行すると重複が削除され、管理対象のエントリは 1 つだけ残ります。
+ファイルのバージョンや構造を認識できない場合、インストールはファイルを書き換えず、エラーで失敗します。インストールを再実行すると、重複が削除されて管理対象のエントリは 1 つだけになり、`failClosed` が残っているエントリからはその設定が取り除かれます。
 
 <span id="what-the-cursor-hook-checks"></span>
 
@@ -46,7 +46,9 @@ keywords:
 
 ## Cursor でチェックが失敗したときの動作
 
-エントリに `failClosed: true` が設定されているため、フックが判定を出せなかったツール呼び出しを Cursor は拒否します。フックの `timeout` は 30 秒です。
+管理対象のエントリは `failClosed` を設定しません。そのため、フックがクラッシュしたとき、フックのプログラムが見つからないとき、30 秒の `timeout` を超えたときは、Cursor がそのツール呼び出しを実行します。
+
+CC Safety Net 自身も、判定を出せなかった呼び出しを許可し、何が失敗したかを標準エラー出力に書き出します。これをブロックするには [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/ja/configuration/environment#block-on-hook-failure) を設定します。上記の 3 つのケースでは、設定しても Cursor が呼び出しを実行します。どの失敗が拒否のままかは[解析に失敗したときの動作](/ja/guides/security-model#what-happens-when-analysis-fails)を参照してください。
 
 <span id="uninstall-cc-safety-net-from-cursor"></span>
 
@@ -67,13 +69,13 @@ If /plugins in cursor-agent still lists CC Safety Net as installed, uninstall it
 
 ## Cursor で CC Safety Net を実行するほかの経路
 
-Cursor が CC Safety Net を実行する経路は、ほかに 2 つあります。`install --cursor` はどちらも設定しません。フックが設定されている状態でどちらかの経路も動くと、Cursor はツール呼び出しを毎回 2 回チェックします。`doctor` はどちらの経路も報告しますが、Cursor が実際にそれを実行しているかどうかは判別できません。
+Cursor が CC Safety Net を実行する経路は、ほかに 2 つあります。`install --cursor` はどちらも設定しません。フックが設定されている状態でどちらかの経路も動くと、Cursor はツール呼び出しを毎回 2 回チェックします。
 
 <span id="cursor-through-the-claude-code-plugin"></span>
 
 ### Claude Code プラグイン経由の Cursor
 
-[Claude Code プラグイン](/ja/installation/claude-code)には、同じ `failClosed` フックを持つ Cursor 用プラグインも含まれています。Cursor は Claude Code のプラグインを取り込むときにこれを実行します。取り込み元は `<home>/.claude` だけなので、この経路では `CLAUDE_CONFIG_DIR` と `CLAUDE_CODE_PLUGIN_CACHE_DIR` が無視されます。
+[Claude Code プラグイン](/ja/installation/claude-code)には、同じチェックを実行する Cursor 用プラグインも含まれています。Cursor は Claude Code のプラグインを取り込むときにこれを実行します。取り込み元は `<home>/.claude` だけなので、この経路では `CLAUDE_CONFIG_DIR` と `CLAUDE_CODE_PLUGIN_CACHE_DIR` が無視されます。
 
 `install --cursor` のフックも設定されている場合、`doctor` は次のように表示します。
 
@@ -81,7 +83,7 @@ Cursor が CC Safety Net を実行する経路は、ほかに 2 つあります�
 Warning (Cursor): The Claude Code plugin also runs this check in Cursor, so every tool call is checked twice. Cursor runs the Claude Code plugin only while it imports Claude Code plugins, which doctor cannot check. If Cursor runs it, run `cc-safety-net uninstall --cursor` to remove this hook.
 ```
 
-経路がこのプラグインだけの場合、`doctor` は Cursor を `Configured` として数え、Cursor がこのプラグインを実行するのは Claude Code のプラグインを取り込んでいる間だけだと警告します。Cursor が取り込みをやめたら、`install --cursor` を実行してください。この場合、[`update`](/ja/reference/cli/update) は `npx` フックを追加せず、インストールのセレクターには Cursor が `already installed` と表示されます。
+経路がこのプラグインだけの場合、`doctor` は Cursor を `Configured` として数え、同じ注意書きを繰り返します。Cursor が取り込みをやめたら、`install --cursor` を実行してください。この場合、[`update`](/ja/reference/cli/update) は `npx` フックを追加せず、インストールのセレクターには Cursor が `already installed` と表示されます。
 
 <span id="cursor-through-a-native-cursor-plugin"></span>
 
@@ -95,12 +97,12 @@ CC Safety Net は、`cursor-agent` を使ってネイティブ Cursor プラグ�
 Warning (Cursor): The Cursor plugin also runs this check, so every tool call is checked twice. Cursor records enabled plugins on your Cursor account, which doctor cannot check, and keeps a plugin's files after it is uninstalled. Cursor pins marketplace plugins to the commit they were added at, so `cc-safety-net update` cannot update this plugin, while the npx hook (`cc-safety-net install --cursor`) stays current. If the plugin is installed, run `cc-safety-net uninstall --cursor`, uninstall CC Safety Net from /plugins in cursor-agent, then run `cc-safety-net install --cursor`.
 ```
 
-経路がこのプラグインだけの場合も、`doctor` は Cursor を `Configured` として数えます。そのうえで、プラグインが有効かどうかを確認できないこと、`update` ではプラグインを更新できないことを警告します。`cursor-agent` の `/plugins` で CC Safety Net がインストール済みと表示されない場合は、`install --cursor` を実行してください。この場合、`update` は `npx` フックを追加しません。
+経路がこのプラグインだけの場合も、`doctor` は Cursor を `Configured` として数え、同じ注意書きを繰り返します。`cursor-agent` の `/plugins` で CC Safety Net がインストール済みと表示されない場合は、`install --cursor` を実行してください。この場合、`update` は `npx` フックを追加しません。
 
 <span id="troubleshoot-the-cursor-hook"></span>
 
 ## Cursor のフックのトラブルシューティング
 
-- **`doctor` がフックエントリの変更を警告する。** 自分またはほかのツールが、管理対象エントリの `timeout` や `failClosed` などを編集しています。`install --cursor` を再実行すると書き直されます。警告の一覧は[管理対象フックの設定ずれ](/ja/reference/cli/doctor#managed-hook-drift)にあります。
+- **`doctor` がフックエントリの変更を警告する。** 自分またはほかのツールが、管理対象エントリの `timeout` などを編集しています。`failClosed` が残っているエントリには `Managed hook sets "failClosed": true, so Cursor blocks every tool call when the hook cannot run; reinstall to repair` と表示されます。`install --cursor` を再実行すると書き直されます。[管理対象フックの設定ずれ](/ja/reference/cli/doctor#managed-hook-drift)も参照してください。
 - **`doctor` が `Failed to parse Cursor hooks config` を報告する。** `~/.cursor/hooks.json` が有効な JSON ではありません。ファイルを修正してから、インストールを再実行してください。[フック設定のパースエラー](/ja/reference/cli/doctor#hook-config-parse-errors)を参照してください。
 - **セレクターで Cursor が `CLI not installed` と表示される。** セレクターは `PATH` 上で `cursor` を探し、見つからなければ `cursor-agent` を探します。どちらかを `PATH` に追加してください。

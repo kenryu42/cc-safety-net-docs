@@ -60,11 +60,13 @@ keywords:
 
 Antigravity 把已打开的项目作为 `workspacePaths` 发送，hook 以此为基准检查每次调用。未打开任何项目的会话发送的是空列表，此时 hook 以主目录作为唯一的工作区根目录。主目录内的普通文件读取和命令照常运行，而读取 `~/.ssh/id_rsa` 这类机密和 `git reset --hard` 这类破坏性命令仍会被阻止。
 
-`workspacePaths` 不是列表时，hook 以 `analysis.failed-closed` 阻止所有调用。条目全是空白的列表，例如 `['']`，也是如此。
+没有工作区根目录时，hook 无法检查调用。`workspacePaths` 不是列表，或者条目全是空白，例如 `['']`，都属于这种情况。
 
 ## Antigravity CLI 检查失败时会怎样
 
-hook 失败时，Antigravity CLI 会阻止该工具调用。崩溃或非零退出、超时（30 秒），以及输出不是有效 JSON，都会让调用停止。这是本项目 2026 年 10 月在 macOS 上的 Antigravity CLI 1.4.5 中观察到的行为，Antigravity 并未把它作为约定公布。
+hook 进程本身失败时，Antigravity CLI 会阻止该工具调用。崩溃或非零退出、超时（30 秒），以及输出不是有效 JSON，都会让调用停止。这是本项目 2026 年 10 月在 macOS 上的 Antigravity CLI 1.4.5 中观察到的行为，Antigravity 并未把它作为约定公布。
+
+CC Safety Net 无法判定时，会放行该工具调用，并在 stderr 上打印一行说明失败原因。路径分属两个不同工作区根目录的调用，hook 仍会拒绝。设置 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure) 可恢复阻止。哪些失败仍然拒绝，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
 
 ## 从 Antigravity CLI 卸载 CC Safety Net
 

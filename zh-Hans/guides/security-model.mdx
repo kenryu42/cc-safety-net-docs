@@ -41,13 +41,23 @@ hook 外部有三类输入可以改变它执行的内容。CC Safety Net 会先�
 
 ## 分析失败时会怎样
 
-某次工具调用的分析无法完成时，CC Safety Net 会拒绝这次调用，而不是放行：
+CC Safety Net 对某次工具调用得不出判定时，会放行这次调用，并在 stderr 上打印一行说明失败原因：
 
-- 分析器出现意外错误时，返回带“failed closed”原因的拒绝。
-- 格式错误的 hook 输入，以及过大或嵌套过深、无法分析的命令，在所有安全级别下（包括 standard）都会被拒绝。达到分析预算的命令会得到一条原因，提示智能体简化或拆分命令。
-- Strict 和 paranoid 还会拒绝解析器读不懂的命令。Standard 会放行看似安全但无法解析的文本，但仍会扫描其中的破坏性模式。
+```text
+CC Safety Net: could not check this tool call (an unexpected error); allowing it. Set CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1 to block instead.
+```
 
-这依赖宿主遵从拒绝结果。Grok Build、Factory Droid 和 Devin CLI 在设计上是 fail open：hook 崩溃、超时或没有输出时，调用照常运行。各宿主的行为见[已知限制](/zh-Hans/guides/known-limitations)。
+一条命令引发的崩溃，CC Safety Net 无法与每次调用都崩溃的损坏安装区分开。因此，文本会让分析器崩溃的那条命令未经检查就运行。设置 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure) 可恢复阻止；可能出现哪些失败见 [CC Safety Net 无法检查某次工具调用](/zh-Hans/guides/troubleshooting#cc-safety-net-could-not-check-a-tool-call)。
+
+针对调用本身的判定仍会在所有安全级别下拒绝它：
+
+- 超过分析上限或大小上限的输入。
+- 没有可用工具名或参数的调用。
+- 调用指定了 CC Safety Net 无法使用的工作目录。
+
+Strict 和 paranoid 还会拒绝解析器读不懂的命令。Standard 会放行看似安全但无法解析的文本，但仍会扫描其中的破坏性模式。
+
+hook 进程根本没有启动、宿主在超时时终止它，或宿主加载插件失败时，由宿主决定结果，CC Safety Net 的任何设置都无法改变这一点。各宿主的行为见[已知限制](/zh-Hans/guides/known-limitations)。
 
 <span id="what-redaction-hides-and-what-it-keeps"></span>
 
@@ -61,7 +71,7 @@ CC Safety Net 把命令文本写入审计日志或放进拒绝消息之前，会
 
 | 攻击 | 攻击者的尝试 | 由什么拦下 |
 | --- | --- | --- |
-| 解析器技巧 | 用异常引号、嵌套替换或运算符歧义隐藏破坏性 payload | 解析器不展开变量，动态目标始终可见。Strict 和 paranoid 拒绝无法解析的命令，解析器错误也会拒绝该调用 |
+| 解析器技巧 | 用异常引号、嵌套替换或运算符歧义隐藏破坏性 payload | 解析器不展开变量，动态目标始终可见。Strict 和 paranoid 拒绝无法解析的命令 |
 | 包装器和解释器 | 把破坏性命令藏在 `sudo`、`env`、`bash -c`、`cmd /c`、`pwsh -c` 或解释器单行命令之后 | CC Safety Net 剥离包装器，重新分析内层命令或脚本。`cmd` 或 PowerShell 中读不懂的递归删除会被阻止。其他代理命令可声明为[透明包装器](/zh-Hans/configuration/custom-rules#transparent-wrappers) |
 | 敏感文件访问 | 通过命令、文件工具、搜索或 patch 读取 `.env`、`~/.ssh/id_*` 或 `~/.aws/credentials` | [机密保护](/zh-Hans/reference/secret-protection)针对一组固定的凭证文件和你的拒绝路径覆盖这些形式。它不是通用的读取边界 |
 | 恶意 rulebook | 从 GitHub 来源提供有害的 rulebook | `rule add` 和 `rule update` 把来源固定到某个 commit，拒绝重定向，并验证内容。落盘文件位于你的仓库中，可供评审。rulebook 可以添加阻止规则，但不能移除内置规则 |

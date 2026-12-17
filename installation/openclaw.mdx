@@ -11,7 +11,7 @@ keywords:
   - "exec"
 ---
 
-You need OpenClaw 2026.8.1 or later, on macOS or Linux. Run `npx -y cc-safety-net@latest install --openclaw`. It installs CC Safety Net as an OpenClaw plugin through OpenClaw's own CLI and checks that the plugin loaded. Then restart the OpenClaw Gateway. The plugin checks `exec` calls and fails closed.
+You need OpenClaw 2026.8.1 or later, on macOS or Linux. Run `npx -y cc-safety-net@latest install --openclaw`. It installs CC Safety Net as an OpenClaw plugin through OpenClaw's own CLI and checks that the plugin loaded. Then restart the OpenClaw Gateway. The plugin checks `exec` calls.
 
 ## Install CC Safety Net in OpenClaw
 
@@ -62,11 +62,13 @@ Install and `doctor` resolve OpenClaw's paths the way OpenClaw does, so they fin
 
 ## What the OpenClaw plugin checks
 
-OpenClaw loads CC Safety Net as an in-process plugin. The plugin checks only the `exec` tool, against the agent's workspace directory. It does not check OpenClaw's file tools.
+OpenClaw loads CC Safety Net as an in-process plugin. The plugin checks only the `exec` tool, against the agent's workspace directory. It does not check OpenClaw's file tools. It subscribes to `exec` alone, so a [community shell tool](/configuration/custom-rules#community-shell-tools) you declare has no effect in OpenClaw.
 
 ## What happens when the OpenClaw check fails
 
-The plugin fails closed. It blocks an `exec` call when it cannot resolve the agent's workspace, when `workdir` resolves outside it, or when the call names an execution host other than `auto` or `gateway`, such as `sandbox` or `node`. If the plugin throws, OpenClaw blocks the call.
+The plugin blocks an `exec` call whose `host` is neither `auto` nor `gateway`, such as `sandbox` or `node`, and one whose `workdir` resolves outside the agent workspace. When it cannot resolve that workspace at all, or when the plugin throws, it allows the call and prints a notice on stderr.
+
+Set [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/configuration/environment#block-on-hook-failure) to block instead. [What happens when analysis fails](/guides/security-model#what-happens-when-analysis-fails) lists the verdicts that block either way.
 
 If the plugin fails to load when the Gateway starts, the Gateway keeps running without it and `exec` runs unchecked. After a restart, confirm the plugin loaded with `openclaw plugins inspect cc-safety-net --runtime`.
 

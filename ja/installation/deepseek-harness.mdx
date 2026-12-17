@@ -13,7 +13,7 @@ keywords:
   - "pnpm"
 ---
 
-DeepSeek Harness のデスクトップアプリを終了してから、`npx -y cc-safety-net@latest install --deepseek-harness` を実行します。CC Safety Net が、プラグインバンドルとして `web` プロファイルと `desktop` プロファイルに追加されます。このバンドルは拒否専用のツールガードを登録します。ツール呼び出しをブロックすることはあっても、承認することはないチェックです。バンドルの読み込みに失敗しても警告が出るだけで、そのプロファイルは保護されないまま動きます。インストール後は、`npx cc-safety-net doctor` を実行してバンドルが有効か確認してください。
+DeepSeek Harness のデスクトップアプリを終了してから、`npx -y cc-safety-net@latest install --deepseek-harness` を実行します。CC Safety Net が、プラグインバンドルとして `web` プロファイルと `desktop` プロファイルに追加されます。このバンドルは拒否専用のツールガードを登録します。ツール呼び出しをブロックすることはあっても、承認することはないチェックです。インストール後は、`npx cc-safety-net doctor` を実行してバンドルが有効か確認してください。
 
 ## DeepSeek Harness に CC Safety Net をインストールする
 
@@ -59,6 +59,8 @@ DeepSeek Harness は CC Safety Net をフックのプロセスではなく、プ
 dsh plugin --profile <name> add cc-safety-net
 ```
 
+`web` プロファイルに対しては、インストールもアンインストールも `npx -y @deepseek-ai/dsh@latest` を実行します。npx はこれをタグなしの `@deepseek-ai/dsh` とは別にキャッシュするため、すでに `dsh` を使っていても初回は約 750 MB をダウンロードします。
+
 `desktop` プロファイルに対しては、デスクトップアプリに同梱の `dsh` を実行します。このバイナリは次の場所から探します。
 
 | プラットフォーム | パス |
@@ -80,7 +82,7 @@ DeepSeek Harness はこのガードを、承認や Auto review を含むほか�
 
 ## プラグインのシェルツールがチェックされない場合
 
-プラグインは、エージェントに独自のシェルツールを追加できます。たとえば `dsh-ops` プラグインの `ops_bash` です。宣言するまで CC Safety Net はその `command` を読まないため、`ops_bash` で `git reset --hard` を実行しても判定は出ません。宣言の手順は[コミュニティ製のシェルツール](/ja/configuration/custom-rules#community-shell-tools)にあります。
+プラグインは、エージェントに独自のシェルツールを追加できます。たとえば `dsh-ops` プラグインの `ops_bash` です。宣言するまで CC Safety Net はその `command` を読まないため、`ops_bash` で `git reset --hard` を実行しても判定は出ません。宣言の手順は[コミュニティ製のシェルツール](/ja/configuration/custom-rules#community-shell-tools)にあります。ツール名に制限はなく、`shell` も宣言できます。
 
 未宣言のツールが空でない `command` を初めて実行すると、CC Safety Net は、DeepSeek Harness がその呼び出しについてエージェントに返す内容に通知を追加します。ホストがその呼び出しを承認した場合でもブロックした場合でも追加します。通知はエージェントに次のことを指示します。
 
@@ -94,7 +96,9 @@ DeepSeek Harness はこのガードを、承認や Auto review を含むほか�
 
 ## DeepSeek Harness でチェックが失敗したときの動作
 
-CC Safety Net のガードでエラーが起きた場合、DeepSeek Harness はその呼び出しをブロックします。プラグインバンドルの読み込みに失敗した場合は、DeepSeek Harness は警告を表示するだけで、そのプロファイルはチェックなしで動きます。
+CC Safety Net が判定を出せないとき、ガードはそのツール呼び出しを許可し、何が失敗したかを示す 1 行を標準エラー出力に書き出します。代わりにブロックするには [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/ja/configuration/environment#block-on-hook-failure) を設定します。どの失敗が拒否のままかは[解析に失敗したときの動作](/ja/guides/security-model#what-happens-when-analysis-fails)にあります。
+
+プラグインバンドルの読み込みに失敗した場合は、DeepSeek Harness は警告を表示するだけで、そのプロファイルはチェックなしで動きます。
 
 <span id="deepseek-harness-coverage-limits"></span>
 

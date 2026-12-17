@@ -16,26 +16,28 @@ CC Safety Net 在受支持的工具调用运行前检查它们。它不隔离进
 
 ## 各智能体的限制
 
-CC Safety Net 自身无法完成分析时，每个集成都会阻止该调用。但 hook 进程崩溃、超时或无法启动，或者插件加载失败时会怎样，由智能体决定。“放行该调用”意味着 hook 坏掉后什么也保护不了。下表依据各智能体截至 2026 年 10 月的文档或源码整理。
+CC Safety Net 无法判定时，每个集成都会放行该调用，并在 stderr 上打印一行说明失败原因。设置 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure) 可恢复阻止。哪些失败仍然拒绝，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
 
-| 智能体 | hook 崩溃或超时时 | 未覆盖的范围 |
+hook 进程崩溃、超时或无法启动，或者插件加载失败时，仍由智能体决定，这个变量无法改变这一点。hook 坏掉后什么也保护不了。下表依据各智能体截至 2026 年 10 月的文档或源码整理。
+
+| 智能体 | hook 失败时 | 未覆盖的范围 |
 | --- | --- | --- |
-| [Amp Code](/zh-Hans/installation/amp-code#amp-code-coverage-limits) | CC Safety Net 出错时阻止。插件崩溃或未加载时的行为没有文档说明 | CC Safety Net 放行后又被其他插件改写的输入 |
+| [Amp Code](/zh-Hans/installation/amp-code#amp-code-coverage-limits) | 插件崩溃或未加载时的行为没有文档说明 | CC Safety Net 放行后又被其他插件改写的输入 |
 | [Antigravity CLI](/zh-Hans/installation/antigravity-cli#what-the-antigravity-cli-hook-checks) | 阻止该调用 | 只有 `run_command` 和 `manage_task` 的 `send_input` 会按命令分析 |
 | [Claude Code](/zh-Hans/installation/claude-code#when-claude-code-asks-you-instead-of-blocking) | 放行该调用（fail-open） | 在 `standard` 下，两种无法验证的拒绝会改为批准提示 |
 | [Codex](/zh-Hans/installation/codex#codex-coverage-limits) | 放行该调用（fail-open） | 在运行中的会话里输入的文本，以及调用的 `workdir` |
-| [Cursor](/zh-Hans/installation/cursor#what-the-cursor-hook-checks) | 阻止该调用（`failClosed: true`） | 只有 `Shell` 调用会按命令分析 |
-| [DeepSeek Harness](/zh-Hans/installation/deepseek-harness#deepseek-harness-coverage-limits) | 防护出错时阻止。bundle 加载失败时，该 profile 不受检查 | `web` 和 `desktop` 以外的 profile、PTC 模式下的 `run_code`、`terminal_send` |
+| [Cursor](/zh-Hans/installation/cursor#what-the-cursor-hook-checks) | 放行该调用（不设置 `failClosed`） | 只有 `Shell` 调用会按命令分析 |
+| [DeepSeek Harness](/zh-Hans/installation/deepseek-harness#deepseek-harness-coverage-limits) | bundle 加载失败时，该 profile 不受检查 | `web` 和 `desktop` 以外的 profile、PTC 模式下的 `run_code`、`terminal_send` |
 | [Devin CLI](/zh-Hans/installation/devin-cli#devin-cli-coverage-limits) | 放行该调用（fail-open） | 项目 `.devin/hooks.v1.json` 中的 hook、拆分到多次 `write_to_process` 调用中的命令、Devin Cloud |
 | [Factory Droid](/zh-Hans/installation/factory-droid#factory-droid-coverage-limits) | 放行该调用（fail-open） | `allowManagedHooksOnly` 开启期间的一切。`Task`、`Loop` 和自动化工具未经验证 |
 | [Gemini CLI](/zh-Hans/installation/gemini-cli) | 崩溃、超时或输出无效时放行该调用。缺少 `npx` 或 `node` 时阻止 | 没有记录在案的智能体特有缺口 |
 | [GitHub Copilot CLI](/zh-Hans/installation/github-copilot-cli) | 崩溃或 hook 无法启动时阻止。超时或输出无效时放行该调用 | 没有记录在案的智能体特有缺口 |
-| [Grok Build](/zh-Hans/installation/grok-build#what-the-grok-build-hook-checks) | 放行该调用（fail-open） | hook 失败且没有任何输出时，调用会照常运行 |
-| [Hermes Agent](/zh-Hans/installation/hermes-agent#hermes-agent-coverage-limits) | 阻止该调用 | `terminal`、`read_file`、`write_file` 和 `patch` 以外的工具、`!command` 输入、Windows |
+| [Grok Build](/zh-Hans/installation/grok-build#what-the-grok-build-hook-checks) | 放行该调用（fail-open） | 没有记录在案的智能体特有缺口 |
+| [Hermes Agent](/zh-Hans/installation/hermes-agent#hermes-agent-coverage-limits) | 分析器无法启动或无法应答时放行该调用 | `terminal`、`read_file`、`write_file` 和 `patch` 以外的工具、`!command` 输入、Windows |
 | [Kimi Code](/zh-Hans/installation/kimi-code#kimi-code-coverage-limits) | 放行该调用（fail-open） | `kimi web` 和 ACP 会话中的会话目录 |
-| [OpenClaw](/zh-Hans/installation/openclaw#openclaw-coverage-limits) | 出错时阻止。插件加载失败时，`exec` 不受检查 | 文件工具和 `apply_patch`、工作区之外的会话目录、`openclaw agent exec`、Windows |
-| [OpenCode](/zh-Hans/installation/opencode#opencode-coverage-limits) | 出错时阻止。插件加载失败时，工具不受检查 | OpenCode 1.x 在 Windows 上以 POSIX 根路径表示的 `workdir` |
-| [Pi](/zh-Hans/installation/pi#what-the-pi-extension-checks) | 出错时阻止。`/reload` 期间加载失败时，Pi 不受检查 | 名为 `Shell` 的自定义命令工具 |
+| [OpenClaw](/zh-Hans/installation/openclaw#openclaw-coverage-limits) | 插件加载失败时，`exec` 不受检查 | 文件工具和 `apply_patch`、工作区之外的会话目录、`openclaw agent exec`、Windows |
+| [OpenCode](/zh-Hans/installation/opencode#opencode-coverage-limits) | 插件加载失败时，工具不受检查 | OpenCode 1.x 在 Windows 上以 POSIX 根路径表示的 `workdir` |
+| [Pi](/zh-Hans/installation/pi#what-the-pi-extension-checks) | `/reload` 期间加载失败时，Pi 不受检查 | `Shell` 这类自定义命令工具，声明之前不受检查 |
 
 ## 命令分析限制
 
@@ -51,7 +53,7 @@ CC Safety Net 自身无法完成分析时，每个集成都会阻止该调用。
 
 CC Safety Net 认识每个受支持智能体自身的 shell 工具，但不认识社区插件添加的那些。它从不解析这类工具的 `command`，因此 `dsh-ops` 插件的 `ops_bash` 执行 `git reset --hard` 会被放行。请把这个工具声明为[社区 shell 工具](/zh-Hans/configuration/custom-rules#community-shell-tools)。
 
-只有 DeepSeek Harness 会对此发出警告，做法是[在每个会话中提示智能体一次](/zh-Hans/installation/deepseek-harness#when-a-plugin-shell-tool-goes-unchecked)。其他宿主不会有任何提示。
+只有 DeepSeek Harness 会对此发出警告，做法是[在每个会话中提示智能体一次](/zh-Hans/installation/deepseek-harness#when-a-plugin-shell-tool-goes-unchecked)。其他宿主不会有任何提示。Hermes Agent 和 OpenClaw 只把自己的工具传给 CC Safety Net，声明在这两者上不起作用。
 
 ### eval 和动态执行
 

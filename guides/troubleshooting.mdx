@@ -17,7 +17,7 @@ npx cc-safety-net doctor
 
 ## Commands run without being checked
 
-A command that should be blocked runs with no message. The integration for your agent is missing, disabled, or not loaded.
+A command that should be blocked runs with no message. The integration for your agent is missing, disabled, or not loaded. If stderr carries `CC Safety Net: could not check this tool call`, the check ran and failed. See [CC Safety Net could not check a tool call](#cc-safety-net-could-not-check-a-tool-call).
 
 <Steps>
   <Step title="Run doctor">
@@ -53,6 +53,22 @@ A command that should be blocked runs with no message. The integration for your 
 | [OpenCode](/installation/opencode#troubleshoot-opencode) | OpenCode does not report the plugin as failed |
 | [Pi](/installation/pi#troubleshoot-pi) | No `extensions` filter hides the extension, and Pi was restarted |
 
+## CC Safety Net could not check a tool call
+
+```text
+CC Safety Net: could not check this tool call (an unexpected error); allowing it. Set CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1 to block instead.
+```
+
+The call ran unchecked. The text in parentheses names what failed.
+
+| In the notice | What failed |
+| --- | --- |
+| `an unexpected error` | A fault in the hook, in the plugin, or in the analysis of this one command |
+| `unreadable hook input` | CC Safety Net could not read the hook input or the host's event, or the host gave it no workspace |
+| `an unusable session working directory` | The session's working directory or workspace root is missing, inaccessible, or outside the workspace |
+
+Report an unexpected error with the steps in [Collect diagnostics and report the issue](#collect-diagnostics-and-report-the-issue). To block these calls instead, set [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/configuration/environment#block-on-hook-failure). [What happens when analysis fails](/guides/security-model#what-happens-when-analysis-fails) says what still blocks either way.
+
 ## Every command waits seconds before it runs
 
 A healthy check finishes in well under a second. A delay of seconds comes from `npx` resolving the package, not from the analysis. The Cursor, Devin CLI, Factory Droid, Grok Build, Hermes Agent, and Kimi Code global hook run `npx -y cc-safety-net` on every call. The Claude Code and Antigravity CLI plugins run a bundled copy, so this does not apply there.
@@ -70,13 +86,14 @@ Warm runs of the first command should take a few hundred milliseconds. If only t
 Most cases are a documented allowance or a lower safety level than you assumed. Check these in order:
 
 1. Run `npx cc-safety-net explain "<the command>"`. It shows the rules checked, the effective safety level, and any rule that is off at that level.
-2. If the level is `standard`, the command may be a standard relaxation. Use [strict or paranoid](/configuration/modes#which-safety-level-should-i-use) if commands may be adversarial.
-3. In Claude Code, you may have approved it. See [When Claude Code asks you instead of blocking](/installation/claude-code#when-claude-code-asks-you-instead-of-blocking).
-4. The command may be allowed on purpose, such as `rm -rf` inside the working directory. See [Blocked commands](/reference/blocked-commands).
-5. `npx cc-safety-net status` reads `degraded` when CC Safety Net has dropped a rule source, which turns off that source's denials. See [Configuration recovery](/configuration/recovery).
-6. A `Project policy` block in `status` lists what a project `policy.json` relaxed in this project. See [Reported weakenings](/configuration/policy#reported-weakenings).
-7. The command ran through a proxy that CC Safety Net does not unwrap. Declare the proxy with `npx -y cc-safety-net rule wrapper add <command>`.
-8. Your agent may not cover that tool or directory. See [Agent-specific limits](/guides/known-limitations#agent-specific-limits).
+2. Look for `CC Safety Net: could not check this tool call` on stderr. See [CC Safety Net could not check a tool call](#cc-safety-net-could-not-check-a-tool-call).
+3. If the level is `standard`, the command may be a standard relaxation. Use [strict or paranoid](/configuration/modes#which-safety-level-should-i-use) if commands may be adversarial.
+4. In Claude Code, you may have approved it. See [When Claude Code asks you instead of blocking](/installation/claude-code#when-claude-code-asks-you-instead-of-blocking).
+5. The command may be allowed on purpose, such as `rm -rf` inside the working directory. See [Blocked commands](/reference/blocked-commands).
+6. `npx cc-safety-net status` reads `degraded` when CC Safety Net has dropped a rule source, which turns off that source's denials. See [Configuration recovery](/configuration/recovery).
+7. A `Project policy` block in `status` lists what a project `policy.json` relaxed in this project. See [Reported weakenings](/configuration/policy#reported-weakenings).
+8. The command ran through a proxy that CC Safety Net does not unwrap. Declare the proxy with `npx -y cc-safety-net rule wrapper add <command>`.
+9. Your agent may not cover that tool or directory. See [Agent-specific limits](/guides/known-limitations#agent-specific-limits).
 
 If none of these explains it and an agent ran the command during real work, report a coverage gap as a public [GitHub issue](https://github.com/kenryu42/cc-safety-net/issues) with the agent's transcript, as [Report a bug](/contributing#report-a-bug) describes. To block it now, add a [custom rule](/configuration/custom-rules).
 
@@ -114,7 +131,7 @@ No rule matched. The command has too many paths, shell functions, or nested here
 CC Safety Net failed closed because command analysis failed unexpectedly. This is not caused by your command. Report it to the user.
 ```
 
-An internal fault, not your command, caused the block. Changing the command is not the fix. Report it with the steps in [Collect diagnostics and report the issue](#collect-diagnostics-and-report-the-issue).
+An internal fault caused this, not your command. The agent sees this message only with `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` set. By default CC Safety Net allows the call and prints the notice in [CC Safety Net could not check a tool call](#cc-safety-net-could-not-check-a-tool-call), which also says how to report it.
 
 ### The tool call input exceeds 8 MiB
 
@@ -138,7 +155,7 @@ The agent sent a call with no tool name, a blank command, or a blank working dir
 CC Safety Net cannot check tool calls because the session's working directory or workspace root no longer exists, is inaccessible, is not a directory, or uses an unsupported path form. Ask the user to restart the session from an existing directory.
 ```
 
-CC Safety Net denies every call because the directory the session started in is gone. A deleted git worktree is a common cause. A session directory outside the workspace roots gets a similar message. Restart the agent from a directory that exists inside the workspace.
+The directory the session started in is gone, and a deleted git worktree is a common cause. A session directory outside the workspace roots gets a similar message. With `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` set every call is denied; by default they [run unchecked](#cc-safety-net-could-not-check-a-tool-call). Restart the agent from a directory that exists inside the workspace.
 
 ### The denial names the requested working directory
 

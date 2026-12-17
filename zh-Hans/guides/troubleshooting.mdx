@@ -17,7 +17,7 @@ npx cc-safety-net doctor
 
 ## 命令未经检查就执行
 
-本应被阻止的命令没有任何提示就执行了，说明你的智能体的集成缺失、被禁用或没有加载。
+本应被阻止的命令没有任何提示就执行了，说明你的智能体的集成缺失、被禁用或没有加载。如果 stderr 上出现 `CC Safety Net: could not check this tool call`，说明检查运行过但失败了，见 [CC Safety Net 无法检查某次工具调用](#cc-safety-net-could-not-check-a-tool-call)。
 
 <Steps>
   <Step title="运行 doctor">
@@ -53,6 +53,24 @@ npx cc-safety-net doctor
 | [OpenCode](/zh-Hans/installation/opencode#troubleshoot-opencode) | OpenCode 没有报告插件失败 |
 | [Pi](/zh-Hans/installation/pi#troubleshoot-pi) | 没有 `extensions` 过滤器把扩展隐藏，且已重启 Pi |
 
+<span id="cc-safety-net-could-not-check-a-tool-call"></span>
+
+## CC Safety Net 无法检查某次工具调用
+
+```text
+CC Safety Net: could not check this tool call (an unexpected error); allowing it. Set CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1 to block instead.
+```
+
+这次调用未经检查就运行了。括号里写明失败原因。
+
+| 通知中的文字 | 失败原因 |
+| --- | --- |
+| `an unexpected error` | hook、插件，或对这一条命令的分析出现故障 |
+| `unreadable hook input` | 无法读取 hook 输入或宿主的事件，也包括宿主没有给出工作区 |
+| `an unusable session working directory` | 会话的工作目录或工作区根目录不存在、无法访问，或位于工作区之外 |
+
+遇到 `an unexpected error` 请按[收集诊断信息并报告问题](#collect-diagnostics-and-report-the-issue)中的步骤报告。想改为阻止这类调用，设置 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure)。无论怎么设置都仍会被阻止的情形，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
+
 ## 每条命令执行前都要等几秒
 
 正常的检查远不到 1 秒。几秒的延迟来自 `npx` 解析包，而不是分析本身。Cursor、Devin CLI、Factory Droid、Grok Build、Hermes Agent 和 Kimi Code 的全局 hook 每次调用都运行 `npx -y cc-safety-net`。Claude Code 和 Antigravity CLI 的插件运行的是捆绑的副本，不受此影响。
@@ -72,13 +90,14 @@ npm cache verify
 多数情况是文档中写明的允许行为，或者实际安全级别比你以为的低。按顺序检查：
 
 1. 运行 `npx cc-safety-net explain "<the command>"`。它会显示检查过的规则、生效的安全级别，以及在该级别下关闭的规则。
-2. 如果级别是 `standard`，该命令可能属于 standard 的放宽范围。命令可能带有对抗性时，请使用 [strict 或 paranoid](/zh-Hans/configuration/modes#which-safety-level-should-i-use)。
-3. 在 Claude Code 中，可能是你自己批准了它。见 [Claude Code 何时改为询问而不是阻止](/zh-Hans/installation/claude-code#when-claude-code-asks-you-instead-of-blocking)。
-4. 该命令可能是有意允许的，例如工作目录内的 `rm -rf`。见[被阻止的命令](/zh-Hans/reference/blocked-commands)。
-5. CC Safety Net 丢弃了某个规则来源时，`npx cc-safety-net status` 会显示 `degraded`，该来源的拒绝规则随之失效。见[配置恢复](/zh-Hans/configuration/recovery)。
-6. `status` 中的 `Project policy` 区块列出了项目 `policy.json` 在本项目中放宽的内容。见[报告的削弱](/zh-Hans/configuration/policy#reported-weakenings)。
-7. 命令经由 CC Safety Net 不会展开的代理运行。用 `npx -y cc-safety-net rule wrapper add <command>` 声明该代理。
-8. 你的智能体可能没有覆盖那个工具或目录。见[各智能体的限制](/zh-Hans/guides/known-limitations#agent-specific-limits)。
+2. 查看 stderr 上有没有 `CC Safety Net: could not check this tool call`。见 [CC Safety Net 无法检查某次工具调用](#cc-safety-net-could-not-check-a-tool-call)。
+3. 如果级别是 `standard`，该命令可能属于 standard 的放宽范围。命令可能带有对抗性时，请使用 [strict 或 paranoid](/zh-Hans/configuration/modes#which-safety-level-should-i-use)。
+4. 在 Claude Code 中，可能是你自己批准了它。见 [Claude Code 何时改为询问而不是阻止](/zh-Hans/installation/claude-code#when-claude-code-asks-you-instead-of-blocking)。
+5. 该命令可能是有意允许的，例如工作目录内的 `rm -rf`。见[被阻止的命令](/zh-Hans/reference/blocked-commands)。
+6. CC Safety Net 丢弃了某个规则来源时，`npx cc-safety-net status` 会显示 `degraded`，该来源的拒绝规则随之失效。见[配置恢复](/zh-Hans/configuration/recovery)。
+7. `status` 中的 `Project policy` 区块列出了项目 `policy.json` 在本项目中放宽的内容。见[报告的削弱](/zh-Hans/configuration/policy#reported-weakenings)。
+8. 命令经由 CC Safety Net 不会展开的代理运行。用 `npx -y cc-safety-net rule wrapper add <command>` 声明该代理。
+9. 你的智能体可能没有覆盖那个工具或目录。见[各智能体的限制](/zh-Hans/guides/known-limitations#agent-specific-limits)。
 
 如果以上都无法解释，且命令是智能体在实际工作中运行的，请以公开的 [GitHub issue](https://github.com/kenryu42/cc-safety-net/issues) 报告覆盖缺口，并按[报告 bug](/zh-Hans/contributing#report-a-bug)的说明附上智能体的会话记录。想立即阻止它，添加一条[自定义规则](/zh-Hans/configuration/custom-rules)。
 
@@ -116,7 +135,7 @@ CC Safety Net could not analyze the command because it exceeds safe analysis lim
 CC Safety Net failed closed because command analysis failed unexpectedly. This is not caused by your command. Report it to the user.
 ```
 
-阻止是内部故障造成的，与你的命令无关，改写命令解决不了问题。请按[收集诊断信息并报告问题](#collect-diagnostics-and-report-the-issue)中的步骤报告。
+这是内部故障造成的，与你的命令无关。只有设置了 `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`，智能体才会收到这条消息。默认情况下 CC Safety Net 会放行该调用并打印通知，见 [CC Safety Net 无法检查某次工具调用](#cc-safety-net-could-not-check-a-tool-call)，那里也写了如何报告。
 
 <span id="the-tool-call-input-exceeds-8-mib"></span>
 
@@ -142,7 +161,7 @@ CC Safety Net could not check this tool call because it arrived without a usable
 CC Safety Net cannot check tool calls because the session's working directory or workspace root no longer exists, is inaccessible, is not a directory, or uses an unsupported path form. Ask the user to restart the session from an existing directory.
 ```
 
-会话启动时所在的目录已不存在，因此 CC Safety Net 拒绝每一次调用。常见原因是删掉了某个 git worktree。会话目录位于工作区根目录之外时，也会收到类似的消息。请从工作区内一个存在的目录重启智能体。
+会话启动时所在的目录已不存在，常见原因是删掉了某个 git worktree。会话目录位于工作区根目录之外时，也会收到类似的消息。设置了 `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` 时每一次调用都会被拒绝，默认情况下则[未经检查就运行](#cc-safety-net-could-not-check-a-tool-call)。请从工作区内一个存在的目录重启智能体。
 
 ### 拒绝消息指向请求的工作目录
 

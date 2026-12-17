@@ -13,7 +13,7 @@ keywords:
   - "pnpm"
 ---
 
-先退出 DeepSeek Harness 桌面应用，再运行 `npx -y cc-safety-net@latest install --deepseek-harness`。它会把 CC Safety Net 作为插件 bundle 添加到 `web` profile 和 `desktop` profile。该 bundle 注册一个只能拒绝的工具 guard：它可以阻止工具调用，但从不批准调用。bundle 加载失败时只会发出警告，因此该 profile 会在没有保护的情况下运行。安装后运行 `npx cc-safety-net doctor`，确认 bundle 已生效。
+先退出 DeepSeek Harness 桌面应用，再运行 `npx -y cc-safety-net@latest install --deepseek-harness`。它会把 CC Safety Net 作为插件 bundle 添加到 `web` profile 和 `desktop` profile。该 bundle 注册一个只能拒绝的工具 guard：它可以阻止工具调用，但从不批准调用。安装后运行 `npx cc-safety-net doctor`，确认 bundle 已生效。
 
 ## 在 DeepSeek Harness 中安装 CC Safety Net
 
@@ -59,6 +59,8 @@ DeepSeek Harness 把 CC Safety Net 作为 profile 插件 bundle 加载，而不�
 dsh plugin --profile <name> add cc-safety-net
 ```
 
+对 `web` profile，安装和卸载都运行 `npx -y @deepseek-ai/dsh@latest`。npx 会把它和不带标签的 `@deepseek-ai/dsh` 分开缓存，因此即使已经用过 `dsh`，首次运行仍会下载约 750 MB。
+
 对 `desktop` profile，安装会运行桌面应用自带的 `dsh`，并在以下位置查找该程序：
 
 | 平台 | 路径 |
@@ -80,7 +82,7 @@ DeepSeek Harness 在其他所有 `tools/pre-execute` 监听器（包括审批和
 
 ## 插件 shell 工具未被检查时
 
-插件可以给智能体添加自带的 shell 工具，例如 `dsh-ops` 插件的 `ops_bash`。在你声明它之前，CC Safety Net 从不读取它的 `command`，因此 `ops_bash` 执行 `git reset --hard` 不会产生任何决策。声明办法见[社区 shell 工具](/zh-Hans/configuration/custom-rules#community-shell-tools)。
+插件可以给智能体添加自带的 shell 工具，例如 `dsh-ops` 插件的 `ops_bash`。在你声明它之前，CC Safety Net 从不读取它的 `command`，因此 `ops_bash` 执行 `git reset --hard` 不会产生任何决策。声明办法见[社区 shell 工具](/zh-Hans/configuration/custom-rules#community-shell-tools)。工具名不受限制，`shell` 同样可以声明。
 
 未声明的工具第一次执行非空 `command` 时，无论宿主接受还是阻止了这次调用，CC Safety Net 都会在 DeepSeek Harness 返回给智能体的结果中附上一条提示。提示要求智能体：
 
@@ -94,7 +96,9 @@ DeepSeek Harness 在其他所有 `tools/pre-execute` 监听器（包括审批和
 
 ## DeepSeek Harness 检查失败时会怎样
 
-CC Safety Net 的 guard 出错时，DeepSeek Harness 会阻止该调用。如果插件 bundle 加载失败，DeepSeek Harness 只会打印一条警告，该 profile 将在没有任何检查的情况下运行。
+CC Safety Net 无法判定时，guard 会放行该调用，并在 stderr 上打印一行说明失败原因。要改为阻止，请设置 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure)。哪些失败仍然拒绝，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
+
+如果插件 bundle 加载失败，DeepSeek Harness 只会打印一条警告，该 profile 将在没有任何检查的情况下运行。
 
 <span id="deepseek-harness-coverage-limits"></span>
 

@@ -41,7 +41,7 @@ CC Safety Net 把每个命令决策记入审计日志，日志只保存在你的
 - CC Safety Net 从不读取或存储命令输出、模型提示词、工具结果或对话内容。
 - 拒绝始终会被记录。
 - 允许的决策只针对命令类工具调用记录。被允许的文件编辑或读取不产生记录。
-- fail-closed 路径上的阻止同样会被记录：分析失败、CC Safety Net 无法得出判定，于是阻止了命令。这类记录带有 `failureStage` 和 `errorCode` 字段，`logs --suspect` 正是依据这两个字段筛选的。
+- CC Safety Net 对某次调用得不出判定时，也会记录一条。决策是 `allow`，设置了 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure) 时则是 `deny`，`ruleId` 写明失败原因，例如 `analysis.failed-closed`。`logs` 不显示 allow 记录，所以被放行的那些要用 `logs --all` 查看。
 
 <span id="record-schema"></span>
 
@@ -63,9 +63,9 @@ CC Safety Net 把每个命令决策记入审计日志，日志只保存在你的
 | `segment` | string | 始终 | 促成决策的命令段，已脱敏 |
 | `truncated` | `true` | 可选 | 仅当有较长字段被截断时存在 |
 | `reason` | string | 始终 | 供人阅读的决策理由 |
-| `ruleId` | string | deny 记录 | 阻止该调用的规则或[固定拒绝](/zh-Hans/reference/blocked-commands#fixed-denial-ids)的 ID。allow 记录、Copilot CLI 的 deny `Failed to parse toolArgs JSON.`，以及早期版本写入的部分 deny 记录中没有该字段 |
+| `ruleId` | string | deny 记录和 hook 失败 | 阻止该调用的规则或[固定拒绝](/zh-Hans/reference/blocked-commands#fixed-denial-ids)的 ID；放行时则是那次失败的 ID。其他 allow 记录、Copilot CLI 的 deny `Failed to parse toolArgs JSON.`，以及早期版本写入的部分 deny 记录中没有该字段 |
 | `intent` | string | 可选 | 阻止意图的分类 |
-| `failureStage` | string | 可选 | 拒绝来自按 fail closed 处理的检查时设置 |
+| `failureStage` | string | 可选 | 某项检查没能完成时设置 |
 | `errorCode` | string | 可选 | `path-canonicalization-limit`、`tool-input-limit`、`structural-shell-syntax-limit`、`unparseable-command`、`unexpected-error` 之一 |
 | `cwd` | string \| `null` | 可选 | 工作目录，已脱敏 |
 
@@ -79,7 +79,7 @@ CC Safety Net 把每个命令决策记入审计日志，日志只保存在你的
 
 ### failureStage 的取值
 
-`failureStage` 指出按 fail closed 处理的是哪一项检查。各项检查的执行顺序见[工作原理](/zh-Hans/guides/how-it-works#what-gets-checked-in-order)。
+`failureStage` 指出哪一项检查没能完成，`allow` 记录和 `deny` 记录上都可能有。检查开始之前就发生的失败，例如无法读取的 hook 输入，既没有 `failureStage` 也没有 `errorCode`。各项检查的执行顺序见[工作原理](/zh-Hans/guides/how-it-works#what-gets-checked-in-order)。
 
 | `failureStage` | 失败发生的位置 |
 | --- | --- |

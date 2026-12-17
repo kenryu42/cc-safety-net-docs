@@ -11,7 +11,7 @@ keywords:
   - "exec"
 ---
 
-macOS または Linux 上の OpenClaw 2026.8.1 以降が必要です。`npx -y cc-safety-net@latest install --openclaw` を実行すると、OpenClaw 自身の CLI で CC Safety Net が OpenClaw のプラグインとしてインストールされ、プラグインが読み込まれたかも確認されます。その後、OpenClaw Gateway を再起動してください。プラグインは `exec` の呼び出しを検査し、フェイルクローズで動作します。
+macOS または Linux 上の OpenClaw 2026.8.1 以降が必要です。`npx -y cc-safety-net@latest install --openclaw` を実行すると、OpenClaw 自身の CLI で CC Safety Net が OpenClaw のプラグインとしてインストールされ、プラグインが読み込まれたかも確認されます。その後、OpenClaw Gateway を再起動してください。プラグインは `exec` の呼び出しを検査します。
 
 ## OpenClaw に CC Safety Net をインストールする
 
@@ -64,11 +64,13 @@ OpenClaw reports the cc-safety-net plugin with status "disabled"; run `openclaw 
 
 ## OpenClaw のプラグインが検査する内容
 
-OpenClaw は CC Safety Net をプロセス内のプラグインとして読み込みます。プラグインが検査するのは `exec` ツールだけで、エージェントのワークスペースディレクトリを基準に検査します。OpenClaw のファイル系ツールは検査しません。
+OpenClaw は CC Safety Net をプロセス内のプラグインとして読み込みます。プラグインが検査するのは `exec` ツールだけで、エージェントのワークスペースディレクトリを基準に検査します。OpenClaw のファイル系ツールは検査しません。プラグインが購読するのは `exec` だけなので、[コミュニティ製のシェルツール](/ja/configuration/custom-rules#community-shell-tools)を宣言しても OpenClaw では効果がありません。
 
 ## OpenClaw のチェックが失敗したときの動作
 
-プラグインはフェイルクローズで動作します。エージェントのワークスペースを解決できない場合、`workdir` がワークスペースの外に解決される場合、`auto` と `gateway` 以外の実行ホスト（`sandbox` や `node` など）が指定された場合は、`exec` の呼び出しをブロックします。プラグインが例外を投げた場合は、OpenClaw が呼び出しをブロックします。
+プラグインは、`host` が `auto` でも `gateway` でもない `exec` の呼び出し（`sandbox` や `node` など）と、`workdir` がエージェントのワークスペースの外に解決される呼び出しをブロックします。そのワークスペース自体を解決できない場合や、プラグインが例外を投げた場合は、呼び出しを許可し、標準エラー出力に通知を出します。
+
+[`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/ja/configuration/environment#block-on-hook-failure) を設定すると、代わりにブロックします。設定にかかわらずブロックされる判定は、[解析に失敗したときの動作](/ja/guides/security-model#what-happens-when-analysis-fails)を参照してください。
 
 Gateway の起動時にプラグインの読み込みに失敗すると、Gateway はプラグインなしで動き続け、`exec` はチェックされずに実行されます。再起動後は、`openclaw plugins inspect cc-safety-net --runtime` でプラグインが読み込まれたか確認してください。
 

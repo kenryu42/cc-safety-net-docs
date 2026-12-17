@@ -87,6 +87,26 @@ CC Safety Net 按固定顺序组合策略和环境：
 
 该开关还涵盖 `rule.json` 中的一个字段。仅由项目声明的 `transparent_wrappers` 条目，不再能让加引号的 heredoc 正文免于机密检查。见[透明包装器](/zh-Hans/configuration/custom-rules#transparent-wrappers)。
 
+<span id="block-on-hook-failure"></span>
+
+## hook 失败时阻止调用
+
+| 变量 | 旧别名 | 效果 |
+| --- | --- | --- |
+| `CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1` | 无 | CC Safety Net 在得出判定之前失败时，阻止这次工具调用。默认关闭，此时放行该调用，并在 stderr 上报告失败原因。 |
+
+设为 `1` 或 `true`（不区分大小写）即为开启。它对命令 hook 和进程内插件同样生效。
+
+不设置它时，没能得出判定的 hook 或插件会放行调用，并在 stderr 上打印一行：
+
+```text
+CC Safety Net: could not check this tool call (<what failed>); allowing it. Set CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1 to block instead.
+```
+
+CC Safety Net 知道会话时，还会写入一条审计条目，决策为 `allow`，并带上这次失败的规则 ID。如果漏掉一次检查的代价大于安装损坏后每次工具调用都被阻止，就设置这个变量。
+
+hook 进程根本没有启动、智能体在超时时终止它，或者插件加载失败时，仍由智能体决定。这个变量涵盖哪些失败，以及无论怎么设置都会阻止的判定，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
+
 ## 审计范围
 
 | 变量 | 旧别名 | 效果 |

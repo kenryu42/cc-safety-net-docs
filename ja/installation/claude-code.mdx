@@ -8,6 +8,7 @@ keywords:
   - "プラグイン"
   - "CLAUDE_CONFIG_DIR"
   - "CLAUDE_CODE_PLUGIN_CACHE_DIR"
+  - "PreSkillShellCommand"
   - "coding-cli"
 ---
 
@@ -50,9 +51,16 @@ Claude Code はプラグインを、`$CLAUDE_CONFIG_DIR` が設定されてい�
   </Step>
 </Steps>
 
+<span id="what-the-claude-code-hook-checks"></span>
+
 ## Claude Code のフックがチェックする内容
 
-プラグインは、Claude Code の `PreToolUse` イベントで、つまり各ツール呼び出しの前に `cc-safety-net hook --coding-cli` を実行します。フラグの一覧は [`hook`](/ja/reference/cli/hook) を参照してください。
+プラグインは、Claude Code の 2 つのイベントで `cc-safety-net hook --coding-cli` を実行します。フラグの一覧は [`hook`](/ja/reference/cli/hook) を参照してください。
+
+| イベント | チェックする対象 |
+| --- | --- |
+| `PreToolUse` | 各ツール呼び出し。実行される前にチェックします |
+| `PreSkillShellCommand` | スキルやスラッシュコマンドが読み込み時に挿入するシェルコマンド。`!` 行や `!` ブロックとして書かれたものです。Claude Code はこのイベントをバージョン 2.1.332 から送信します。それより前のバージョンは、これらのコマンドをフックなしで実行します |
 
 <span id="claude-code-permission-modes-and-bypass-mode"></span>
 
@@ -64,11 +72,11 @@ Claude Code の `default`、`auto`、`bypassPermissions` のいずれのモー�
 
 ## Claude Code がブロックせずに確認を求める場合
 
-許可と拒否以外の応答を返せるのは、Coding CLI フックだけです。Claude Code の権限モードが `default`、`acceptEdits`、`plan`、`auto` のとき、`standard` 安全レベルでコマンドを検証しきれなければ、フックは `hookSpecificOutput.permissionDecision: "ask"` を返します。Claude Code はそのコマンドを承認するかどうかをユーザーに確認します。
+許可と拒否以外の応答を返せるのは、Coding CLI フックだけです。`PreToolUse` では、Claude Code の権限モードが `default`、`acceptEdits`、`plan`、`auto` のとき、`standard` 安全レベルでコマンドを検証しきれなければ、フックは `hookSpecificOutput.permissionDecision: "ask"` を返します。Claude Code はそのコマンドを承認するかどうかをユーザーに確認します。
 
 - `auto` では、Claude Code の分類器がこの呼び出しを拒否することはあります。ただし、確認なしに承認することはできません。
-- それ以外の権限モードでは、フックは確認を求めずに拒否します。
-- 確認に変わるのは 2 種類の拒否だけで、それも `standard` レベルに限られます。それ以外の拒否は拒否のままです。`strict` と `paranoid` では、フックが確認を求めることはありません。
+- それ以外の権限モードでは、フックは確認を求めずに拒否します。`PreSkillShellCommand` では、どのモードでも拒否します。スキルのイベントでは `ask` に応答できる相手がいません。
+- `strict` と `paranoid` では、フックが確認を求めることはありません。これ以外の拒否は、すべて拒否のままです。
 - 監査ログには、その呼び出しが拒否として記録されます。
 
 確認に変わりうる 2 種類の拒否は次のとおりです。
@@ -78,11 +86,13 @@ Claude Code の `default`、`auto`、`bypassPermissions` のいずれのモー�
 | `raw-text.dangerous-command` ルール。CC Safety Net がパースできなかったコマンドが、それでも破壊的に見える場合に発火する | `standard` ではなし |
 | 理由が `shell execution source cannot be verified safely. Use a literal command string or ask the user to run it manually.` の拒否 | コマンドの生テキストにも破壊的なパターンが含まれる場合、または検証できない入力元が `sh -` のように stdin を読むシェル単体に渡される場合 |
 
-確認を求めるエージェントはほかにありません。`ask` を受けても確認を出さないホストではコマンドがそのまま実行されてしまうため、ほかのフックはすべて拒否を返します。確認の文面は[ブロックせずに確認を求める場合](/ja/guides/how-it-works#when-the-message-asks-instead-of-blocking)に載っています。
+確認を求めるエージェントはほかにありません。`ask` を受けても確認を出さないホストでは、コマンドがそのまま実行されてしまうからです。確認の文面は[ブロックせずに確認を求める場合](/ja/guides/how-it-works#when-the-message-asks-instead-of-blocking)に載っています。
 
 ## Claude Code でチェックが失敗したときの動作
 
-Claude Code のフックは、既定でフェイルオープンです。フックがクラッシュした、タイムアウトした（既定は 600 秒）、起動できなかった、不正な出力を返した場合、Claude Code はそのままツール呼び出しを実行します。CC Safety Net 自身が捕捉したエラーは、フックが拒否を出力するため引き続きブロックされます。Claude Code v2.1.295 以降では `"onFailure": "block"` でフックの失敗時にブロックできますが、CC Safety Net プラグインはこれを設定していません。
+CC Safety Net が判定を出せないとき、そのツール呼び出しを許可し、何が失敗したかを示す 1 行を標準エラー出力に書き出します。[`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/ja/configuration/environment#block-on-hook-failure) を設定すると、従来どおりブロックします。どの失敗が拒否のままかは[解析に失敗したときの動作](/ja/guides/security-model#what-happens-when-analysis-fails)にまとめています。
+
+Claude Code のフックはフェイルオープンです。フックが起動しなかった場合、タイムアウト（既定は 600 秒）で Claude Code がフックを終了させた場合、プラグインの読み込みに失敗した場合は、Claude Code がそのままツール呼び出しを実行し、この環境変数では変えられません。Claude Code v2.1.295 以降では `"onFailure": "block"` でフックの失敗時にブロックできますが、プラグインはこれを設定していません。
 
 ## Claude Code から CC Safety Net をアンインストールする
 
