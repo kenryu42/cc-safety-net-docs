@@ -461,6 +461,19 @@ PowerShell は `-Path:C:\proj\.env` を `-Path C:\proj\.env` と同じように�
 
 PowerShell では `irm`、`iwr`、`Invoke-RestMethod`、`Invoke-WebRequest` をダウンロードとして扱うため、`irm … | python3` も[curl は検査されますか？](#is-curl-checked)のルールでブロックされます。
 
+<span id="statements-that-only-produce-a-value"></span>
+
+### 値を返すだけの文
+
+strict では、変数や二重引用符で囲んだ文字列で始まる PowerShell の文を動的なコマンド名として読み取ります。その値が実行するコマンドになりうるためです。値を返すだけの文は、コマンドのトップレベルと、`Where-Object`、`where`、`?` のスクリプトブロックの中では許可されます。PowerShell は、そのブロックの中の値をフィルターの結果として使います。
+
+| コマンド | 結果 | ルール ID |
+| --- | --- | --- |
+| `Get-Process \| Where-Object { $_.CPU -gt 10 }`、`Get-Process \| ? { $_.CPU -gt 10 }`、`$x.Count`、`$env:PATH`、`"hello $name"` | 許可 | |
+| `$cmd status`、`& $cmd status`、`$x = Get-Process`、`$sb.Invoke()`、`$code \| iex`、`$code > run.ps1`、`Get-ChildItem \| ForEach-Object { $_.FullName }` | Strict | `shell.dynamic-executable` |
+
+代入した値、コマンドにパイプした値、ファイルにリダイレクトした値、ほかのスクリプトブロックで生成した値は、いずれもコマンドになりうるため、strict は引き続きブロックします。値そのものに、引用符の外側の丸括弧や波括弧があってはなりません。そのため `$x.ToString()` や `"Count: $($x.Count)"` は、何も実行しなくてもブロックされます。
+
 <span id="shell-wrappers-and-interpreter-one-liners"></span>
 
 ## シェルラッパーとインタープリターのワンライナー

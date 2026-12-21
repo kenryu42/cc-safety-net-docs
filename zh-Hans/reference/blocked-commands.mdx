@@ -461,6 +461,19 @@ PowerShell 绑定 `-Path:C:\proj\.env` 与绑定 `-Path C:\proj\.env` 的方式�
 
 在 PowerShell 中，`irm`、`iwr`、`Invoke-RestMethod` 和 `Invoke-WebRequest` 都算下载，因此 `irm … | python3` 也会按 [curl 会被检查吗？](#is-curl-checked)中的规则阻止。
 
+<span id="statements-that-only-produce-a-value"></span>
+
+### 只产生值的语句
+
+在 strict 下，以变量或双引号字符串开头的 PowerShell 语句读作动态命令名，因为这个值有可能就是要运行的命令。只产生值的语句在命令顶层允许，在 `Where-Object`、`where`、`?` 的脚本块内部也允许。PowerShell 会把脚本块中的这个值用作过滤结果。
+
+| 命令 | 结果 | 规则 ID |
+| --- | --- | --- |
+| `Get-Process \| Where-Object { $_.CPU -gt 10 }`、`Get-Process \| ? { $_.CPU -gt 10 }`、`$x.Count`、`$env:PATH`、`"hello $name"` | 允许 | |
+| `$cmd status`、`& $cmd status`、`$x = Get-Process`、`$sb.Invoke()`、`$code \| iex`、`$code > run.ps1`、`Get-ChildItem \| ForEach-Object { $_.FullName }` | strict 阻止 | `shell.dynamic-executable` |
+
+赋给变量、经管道交给命令、重定向到文件，或在其他脚本块里产生的值，仍可能变成命令，strict 因此继续阻止。值本身在引号外不能出现圆括号或花括号，所以 `$x.ToString()` 和 `"Count: $($x.Count)"` 即使什么都不执行也会阻止。
+
 <span id="shell-wrappers-and-interpreter-one-liners"></span>
 
 ## Shell 包装器和解释器单行命令

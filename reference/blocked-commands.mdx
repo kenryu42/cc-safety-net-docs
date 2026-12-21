@@ -427,6 +427,17 @@ PowerShell binds `-Path:C:\proj\.env` the way it binds `-Path C:\proj\.env`. CC 
 
 `irm`, `iwr`, `Invoke-RestMethod`, and `Invoke-WebRequest` count as downloads in PowerShell, so `irm … | python3` blocks under [Is curl checked?](#is-curl-checked) as well.
 
+### Statements that only produce a value
+
+At strict, a PowerShell statement that starts with a variable or a double-quoted string is read as a dynamic command name, because the value could be the command to run. A statement that only produces a value is allowed at the top level of the command and inside a `Where-Object`, `where`, or `?` script block. PowerShell uses the value in that block as the filter result.
+
+| Command | Result | Rule id |
+| --- | --- | --- |
+| `Get-Process \| Where-Object { $_.CPU -gt 10 }`, `Get-Process \| ? { $_.CPU -gt 10 }`, `$x.Count`, `$env:PATH`, `"hello $name"` | Allowed | |
+| `$cmd status`, `& $cmd status`, `$x = Get-Process`, `$sb.Invoke()`, `$code \| iex`, `$code > run.ps1`, `Get-ChildItem \| ForEach-Object { $_.FullName }` | Strict | `shell.dynamic-executable` |
+
+A value you assign, pipe into a command, redirect to a file, or produce in another script block can still become a command, so strict keeps blocking it. The value itself must hold no parenthesis or brace outside a quoted string, so `$x.ToString()` and `"Count: $($x.Count)"` block even though they run nothing.
+
 ## Shell wrappers and interpreter one-liners
 
 CC Safety Net checks the command inside `bash -c`, `sh -c`, `sudo`, `env`, and other wrappers up to 10 levels deep, and denies a command nested deeper than that. Your [custom rules](/configuration/custom-rules) apply at every depth too.
