@@ -1,0 +1,89 @@
+---
+title: "VS Code に CC Safety Net をインストールする"
+sidebarTitle: "VS Code"
+description: "VS Code 内から cc-safety-net のエージェントプラグインをインストールする方法、GitHub Copilot CLI のプラグインで VS Code も対象にする方法、doctor での確認、エディターでの更新、オフにする方法を説明します。"
+keywords:
+  - "vs code"
+  - "vscode"
+  - "エージェントプラグイン"
+  - "Chat Customizations"
+  - "cc-marketplace"
+  - "installed.json"
+---
+
+VS Code はエージェントプラグインを自身でインストールするため、CC Safety Net もエディター内からインストールします。`npx -y cc-safety-net@latest install --vscode` はその手順を表示するだけで、何も書き込みません。GitHub Copilot CLI も使っている場合は、そのプラグインで VS Code も対象になります。VS Code が Copilot CLI のプラグインを読み込むためです。
+
+## VS Code に CC Safety Net をインストールする
+
+<Tabs>
+  <Tab title="VS Code 内から">
+    <Steps>
+      <Step title="マーケットプレイスを追加する">
+        `vscode://chat-plugin/add-marketplace?ref=kenryu42%2Fcc-marketplace` を開くか、Chat Customizations > Plugins > Manage Marketplaces で `kenryu42/cc-marketplace` を追加します。
+      </Step>
+      <Step title="インストール先を選ぶ">
+        「VS Code」を選び、マーケットプレイスを信頼します。
+      </Step>
+      <Step title="プラグインをインストールする">
+        プラグインの一覧から `cc-safety-net` をインストールします。
+      </Step>
+      <Step title="プラグインが有効か確認する">
+        ```bash
+        npx cc-safety-net doctor
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="GitHub Copilot CLI 経由">
+    ```bash
+    npx -y cc-safety-net@latest install --copilot-cli
+    ```
+
+    このインストール 1 回で VS Code も対象になります。何が変わるかは [GitHub Copilot CLI](/ja/installation/github-copilot-cli) を参照してください。
+  </Tab>
+</Tabs>
+
+## VS Code のプラグインが検査する内容
+
+VS Code がインストールするのは、Copilot CLI と同じ `cc-safety-net` プラグインです。[GitHub Copilot CLI のフックが検査する内容](/ja/installation/github-copilot-cli#what-the-github-copilot-cli-hook-checks)を参照してください。
+
+## doctor が VS Code について報告する内容
+
+[`doctor`](/ja/reference/cli/doctor) は `VS Code` の行を表示し、見つけた方式を示します。
+
+| 方式 | 検出元 |
+| --- | --- |
+| `plugin config` | VS Code が管理するプラグイン。`~/.vscode/agent-plugins/installed.json` に記録されています |
+| `Copilot CLI plugin` | Copilot CLI がインストールしたプラグイン。`code` が `PATH` 上にあるときだけ検出されます |
+
+どちらもない場合、この行は `Not applicable` になります。
+
+<span id="update-cc-safety-net-in-vs-code"></span>
+
+## VS Code の CC Safety Net を更新する
+
+[`update`](/ja/reference/cli/update) は、VS Code が管理するプラグインには一切手を触れません。次のメッセージを表示します。
+
+```text
+VS Code plugin skipped: update it in VS Code under Chat Customizations > Plugins
+```
+
+エディター内で更新してください。Copilot CLI がインストールしたプラグインは Copilot CLI のターゲットとして更新され、`update` は VS Code の行を出力しません。
+
+## VS Code で CC Safety Net をオフにする
+
+VS Code にはエージェントプラグインのアンインストール機能がないため、`uninstall --vscode` はこの手順を表示します。Chat Customizations > Plugins で `cc-safety-net` をオフにしてください。オフにしたプラグインはフックを実行しません。Copilot CLI がインストールしたものを削除するには、次を実行します。
+
+```bash
+npx -y cc-safety-net@latest uninstall --copilot-cli
+```
+
+## VS Code のトラブルシューティング
+
+### Copilot CLI でインストールしたあとも VS Code の行が Not applicable のまま
+
+`doctor` が Copilot CLI のプラグインを VS Code のものとして扱うのは、`code --version` が応答する場合だけなので、`code` が `PATH` 上にある必要があります。プラグイン自体は VS Code で動いています。VS Code が管理するプラグインは `~/.vscode/agent-plugins/installed.json` から検出されるため、`PATH` への登録は不要です。
+
+### ダッシュボードが VS Code に Install failed と表示する
+
+[ダッシュボード](/ja/guides/dashboard#agents)の VS Code の行にある `Install` と `Uninstall` は、エディター内で行う手順を表示したうえで、`Install failed` または `Uninstall failed` と報告します。CLI が何も変更していないためです。行の状態は `doctor` が検出したままになります。

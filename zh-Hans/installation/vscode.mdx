@@ -1,0 +1,89 @@
+---
+title: "在 VS Code 中安装 CC Safety Net"
+sidebarTitle: "VS Code"
+description: "在 VS Code 内安装 cc-safety-net 智能体插件，或用 GitHub Copilot CLI 插件覆盖 VS Code，用 doctor 确认是否生效，在编辑器中更新，以及关闭它。"
+keywords:
+  - "vs code"
+  - "vscode"
+  - "智能体插件"
+  - "chat customizations"
+  - "cc-marketplace"
+  - "installed.json"
+---
+
+VS Code 的智能体插件由它自己安装，因此 CC Safety Net 要在编辑器内安装。`npx -y cc-safety-net@latest install --vscode` 只打印这些步骤，不写入任何内容。同时使用 GitHub Copilot CLI 时，它的插件也覆盖 VS Code，因为 VS Code 会加载 Copilot CLI 插件。
+
+## 在 VS Code 中安装 CC Safety Net
+
+<Tabs>
+  <Tab title="在 VS Code 内安装">
+    <Steps>
+      <Step title="添加市场">
+        打开 `vscode://chat-plugin/add-marketplace?ref=kenryu42%2Fcc-marketplace`，或在 Chat Customizations > Plugins > Manage Marketplaces 下添加 `kenryu42/cc-marketplace`。
+      </Step>
+      <Step title="选择安装位置">
+        选择“VS Code”并信任该市场。
+      </Step>
+      <Step title="安装插件">
+        从插件列表中安装 `cc-safety-net`。
+      </Step>
+      <Step title="确认插件已生效">
+        ```bash
+        npx cc-safety-net doctor
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="通过 GitHub Copilot CLI">
+    ```bash
+    npx -y cc-safety-net@latest install --copilot-cli
+    ```
+
+    这一次安装同时覆盖 VS Code。它改动了什么，见 [GitHub Copilot CLI](/zh-Hans/installation/github-copilot-cli)。
+  </Tab>
+</Tabs>
+
+## VS Code 插件检查什么
+
+VS Code 安装的 `cc-safety-net` 插件与 Copilot CLI 的是同一个。见 [GitHub Copilot CLI hook 检查什么](/zh-Hans/installation/github-copilot-cli#what-the-github-copilot-cli-hook-checks)。
+
+## doctor 为 VS Code 报告什么
+
+[`doctor`](/zh-Hans/reference/cli/doctor) 会列出 `VS Code` 一行，并标明它找到的方式：
+
+| 方式 | 来源 |
+| --- | --- |
+| `plugin config` | 由 VS Code 管理的插件，记录在 `~/.vscode/agent-plugins/installed.json` 中 |
+| `Copilot CLI plugin` | Copilot CLI 安装的插件，只有 `code` 在 `PATH` 上时才能找到 |
+
+两者都不存在时，该行显示 `Not applicable`。
+
+<span id="update-cc-safety-net-in-vs-code"></span>
+
+## 在 VS Code 中更新 CC Safety Net
+
+[`update`](/zh-Hans/reference/cli/update) 从不触及由 VS Code 管理的插件。它会打印：
+
+```text
+VS Code plugin skipped: update it in VS Code under Chat Customizations > Plugins
+```
+
+请在编辑器中更新它。由 Copilot CLI 安装的插件会在 Copilot CLI 这个目标下刷新，`update` 不会打印 VS Code 一行。
+
+## 在 VS Code 中关闭 CC Safety Net
+
+VS Code 没有为智能体插件提供卸载功能，因此 `uninstall --vscode` 会打印这些步骤。请在 Chat Customizations > Plugins 下关闭 `cc-safety-net`。关闭后的插件不运行任何 hook。要移除由 Copilot CLI 安装的副本：
+
+```bash
+npx -y cc-safety-net@latest uninstall --copilot-cli
+```
+
+## VS Code 故障排除
+
+### 通过 Copilot CLI 安装后，VS Code 一行仍显示 Not applicable
+
+只有 `code --version` 有响应时，`doctor` 才会把 Copilot CLI 插件计入 VS Code，因此 `code` 必须在 `PATH` 上。插件在 VS Code 中照常运行。由 VS Code 管理的插件则是从 `~/.vscode/agent-plugins/installed.json` 中查到的，不需要 `PATH` 上有相应条目。
+
+### 仪表板为 VS Code 报告 Install failed
+
+[仪表板](/zh-Hans/guides/dashboard#agents)中 VS Code 一行的 `Install` 和 `Uninstall` 会打印编辑器内的操作步骤，并报告 `Install failed` 或 `Uninstall failed`，因为 CLI 什么都没有改动。该行仍保持 `doctor` 检测到的状态。

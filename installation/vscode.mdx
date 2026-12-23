@@ -1,0 +1,87 @@
+---
+title: "Install CC Safety Net in VS Code"
+sidebarTitle: "VS Code"
+description: "Install the cc-safety-net agent plugin from inside VS Code, or cover VS Code with the GitHub Copilot CLI plugin, confirm it with doctor, update it in the editor, and switch it off."
+keywords:
+  - "vs code"
+  - "vscode"
+  - "agent plugins"
+  - "chat customizations"
+  - "cc-marketplace"
+  - "installed.json"
+---
+
+VS Code installs agent plugins itself, so you install CC Safety Net from inside the editor. `npx -y cc-safety-net@latest install --vscode` prints those steps and writes nothing. If you also use GitHub Copilot CLI, its plugin covers VS Code, because VS Code loads Copilot CLI plugins.
+
+## Install CC Safety Net in VS Code
+
+<Tabs>
+  <Tab title="From inside VS Code">
+    <Steps>
+      <Step title="Add the marketplace">
+        Open `vscode://chat-plugin/add-marketplace?ref=kenryu42%2Fcc-marketplace`, or add `kenryu42/cc-marketplace` under Chat Customizations > Plugins > Manage Marketplaces.
+      </Step>
+      <Step title="Choose the install location">
+        Choose "VS Code" and trust the marketplace.
+      </Step>
+      <Step title="Install the plugin">
+        Install `cc-safety-net` from the plugin list.
+      </Step>
+      <Step title="Confirm the plugin is active">
+        ```bash
+        npx cc-safety-net doctor
+        ```
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Through GitHub Copilot CLI">
+    ```bash
+    npx -y cc-safety-net@latest install --copilot-cli
+    ```
+
+    This one install covers VS Code too. See [GitHub Copilot CLI](/installation/github-copilot-cli) for what it changes.
+  </Tab>
+</Tabs>
+
+## What the VS Code plugin checks
+
+VS Code installs the same `cc-safety-net` plugin as Copilot CLI. See [What the GitHub Copilot CLI hook checks](/installation/github-copilot-cli#what-the-github-copilot-cli-hook-checks).
+
+## What doctor reports for VS Code
+
+[`doctor`](/reference/cli/doctor) lists a `VS Code` row and names the method it found:
+
+| Method | Where it comes from |
+| --- | --- |
+| `plugin config` | The plugin VS Code manages, recorded in `~/.vscode/agent-plugins/installed.json` |
+| `Copilot CLI plugin` | The plugin Copilot CLI installed, found only when `code` is on your `PATH` |
+
+With neither in place, the row reads `Not applicable`.
+
+## Update CC Safety Net in VS Code
+
+[`update`](/reference/cli/update) never touches a plugin that VS Code manages. It prints:
+
+```text
+VS Code plugin skipped: update it in VS Code under Chat Customizations > Plugins
+```
+
+Update it in the editor. A plugin that Copilot CLI installed is refreshed under the Copilot CLI target, and `update` prints no VS Code line.
+
+## Switch CC Safety Net off in VS Code
+
+VS Code has no uninstall for agent plugins, so `uninstall --vscode` prints these steps. Switch `cc-safety-net` off under Chat Customizations > Plugins. A plugin that is switched off runs no hooks. To remove a copy that Copilot CLI installed:
+
+```bash
+npx -y cc-safety-net@latest uninstall --copilot-cli
+```
+
+## Troubleshoot VS Code
+
+### The VS Code row stays Not applicable after a Copilot CLI install
+
+`doctor` credits the Copilot CLI plugin to VS Code only when `code --version` answers, so `code` has to be on your `PATH`. The plugin still runs in VS Code. A plugin that VS Code manages is found from `~/.vscode/agent-plugins/installed.json`, with no `PATH` entry needed.
+
+### The dashboard reports Install failed for VS Code
+
+`Install` and `Uninstall` on the VS Code row in the [dashboard](/guides/dashboard#agents) print the in-editor steps and report `Install failed` or `Uninstall failed`, because the CLI changed nothing. The row keeps the state `doctor` detected.
