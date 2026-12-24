@@ -166,6 +166,14 @@ Only when the command itself sets it, because each of these settings can run any
 
 To allow it, export the variable in your shell profile before you start the agent, or turn the rule off with `"git.ssh-env": "off"` as shown in [Allow a blocked command](#allow-a-blocked-command).
 
+### Options a function call passes to git
+
+CC Safety Net checks a called function's body where the call is. When a `git` command in that body takes a variable after its subcommand, it judges that command again with the literal options from the call, so `rmwt() { git worktree remove $2 "$1"; }; rmwt ~/project/wt-a --force` blocks as `git.worktree-remove-force`. The same helper called without `--force` stays allowed.
+
+<Accordion title="What the call's options do not reach">
+  The check adds only options, and only for `git`. Each call contributes just its own literal options, so an option given to a helper that calls a second function never reaches the inner body. A target passed to a function stays unverifiable, and `rm` and `sh -c` are unaffected. An option meant for another command in the body can block the call, so `f() { ls $2; git worktree remove "$1"; }; f wt -f` blocks.
+</Accordion>
+
 ### Git commands in a temp repository
 
 Git discards in a throwaway repository under a temp directory such as `/tmp` are allowed, as long as that repository is not your workspace or inside it. `cd /tmp/scratch && git reset --hard` runs. The `git.push-*`, `git.ssh-env`, and `git.alias-config` rules never relax this way, and [`allow_paths`](#recursive-deletes-under-allow_paths) does not widen it.
@@ -458,6 +466,21 @@ CC Safety Net checks the command inside `bash -c`, `sh -c`, `sudo`, `env`, and o
 `bash -n` only checks syntax, so a shell given only `-n` and `-c` is allowed whatever the script says. Options that could change which word is the script or undo `-n`, such as any `+` option, block as `analysis.dynamic-shell-source`.
 
 The interpreters checked this way are `python`, `python2`, `python3`, `node`, `ruby`, and `perl`. To block every interpreter one-liner, including `python -c "print(1)"`, turn on the [paranoid interpreters check](/configuration/modes#interpreter-one-liners-cc_safety_net_paranoid_interpreters=1). Those blocks use `interpreter.one-liner-paranoid`.
+
+### Bash arrays
+
+`NAME=( … )` and `NAME+=( … )` are one assignment, so an array gets the same verdict as the quoted string holding the same text. Items can span lines, carry `#` comments between them, and nest `$( … )`.
+
+| Command | Result | Rule id |
+| --- | --- | --- |
+| `FILES=(docs/readme.md docs/notes.md); echo ok` | Allowed | |
+| `args=(-rf /); rm "${args[@]}"` | Allowed | |
+| `cmd=(git reset --hard); echo ok` | Standard only | `raw-text.dangerous-command` |
+| `cmd=(git reset --hard); "${cmd[@]}"` | Blocked | `raw-text.dangerous-command` |
+| `FILES=(docs/readme.md docs/notes.md` | Standard only | `analysis.strict-unparseable` |
+| `A=(a b) {rm,printf} -rf ~`, `A=(a b) awk '{print}' f` | Blocked | `analysis.strict-unparseable` |
+
+Any brace outside `${` that follows the assignment in the same command blocks the same way, quoted or not, because CC Safety Net cannot tell whether the shell would expand it into the command name. End the assignment with `;` first, and `FILES=(a b); awk '{print}' f` is allowed.
 
 ### Recursive deletes an interpreter runs itself
 

@@ -172,6 +172,16 @@ Git 会把长选项的任意无歧义前缀当作该选项，因此缩写写法�
 
 要允许这类命令，可以在启动智能体之前就在 shell 配置文件中导出该变量，也可以按[允许被阻止的命令](#allow-a-blocked-command)所述，用 `"git.ssh-env": "off"` 关闭这条规则。
 
+<span id="options-a-function-call-passes-to-git"></span>
+
+### 函数调用传给 git 的选项
+
+CC Safety Net 在函数被调用的位置检查函数体。函数体里的 `git` 命令在子命令后面接变量时，会带上调用处的字面量选项再判定一次，因此 `rmwt() { git worktree remove $2 "$1"; }; rmwt ~/project/wt-a --force` 会以 `git.worktree-remove-force` 阻止。同一个函数不带 `--force` 调用时仍然允许。
+
+<Accordion title="调用处的选项影响不到什么">
+  这项追加判定只补充选项，而且只针对 `git`。每次调用只补充该调用自身写出的字面量选项；如果函数体里又调用了另一个函数，传给外层的选项不会到达内层函数体。传给函数的目标仍然无法验证，函数体里的 `rm` 和 `sh -c` 也不受影响。原本要给函数体里其他命令用的选项，也可能阻止整个调用，因此 `f() { ls $2; git worktree remove "$1"; }; f wt -f` 会被阻止。
+</Accordion>
+
 <span id="git-commands-in-a-temp-repository"></span>
 
 ### 临时仓库中的 Git 命令
@@ -496,6 +506,23 @@ CC Safety Net 会检查 `bash -c`、`sh -c`、`sudo`、`env` 等包装器内的�
 `bash -n` 只检查语法，因此只带 `-n` 和 `-c` 的 shell 无论脚本写了什么都允许。可能改变哪个单词被当作脚本或撤销 `-n` 的选项（例如任何 `+` 选项），会以 `analysis.dynamic-shell-source` 阻止。
 
 按这种方式检查的解释器有 `python`、`python2`、`python3`、`node`、`ruby` 和 `perl`。要阻止所有解释器单行命令（包括 `python -c "print(1)"`），请开启 [paranoid 解释器检查](/zh-Hans/configuration/modes#interpreter-one-liners-cc_safety_net_paranoid_interpreters=1)。这类阻止使用 `interpreter.one-liner-paranoid`。
+
+<span id="bash-arrays"></span>
+
+### Bash 数组
+
+`NAME=( … )` 和 `NAME+=( … )` 算作一个赋值，因此数组得到的判定与内容相同的带引号字符串一致。元素可以跨行书写，中间可以夹 `#` 注释，也可以嵌套 `$( … )`。
+
+| 命令 | 结果 | 规则 ID |
+| --- | --- | --- |
+| `FILES=(docs/readme.md docs/notes.md); echo ok` | 允许 | |
+| `args=(-rf /); rm "${args[@]}"` | 允许 | |
+| `cmd=(git reset --hard); echo ok` | 仅 standard 允许 | `raw-text.dangerous-command` |
+| `cmd=(git reset --hard); "${cmd[@]}"` | 阻止 | `raw-text.dangerous-command` |
+| `FILES=(docs/readme.md docs/notes.md` | 仅 standard 允许 | `analysis.strict-unparseable` |
+| `A=(a b) {rm,printf} -rf ~`、`A=(a b) awk '{print}' f` | 阻止 | `analysis.strict-unparseable` |
+
+同一条命令里，赋值之后只要出现 `${` 以外的 `{`，无论加不加引号都按同样方式阻止，因为 CC Safety Net 无法判断 shell 会不会把它展开成命令名。先用 `;` 结束赋值即可：`FILES=(a b); awk '{print}' f` 就是允许的。
 
 <span id="recursive-deletes-an-interpreter-runs-itself"></span>
 

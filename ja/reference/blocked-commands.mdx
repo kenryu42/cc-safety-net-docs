@@ -172,6 +172,16 @@ Git は長いオプションを、一意に決まる長さまで省略した形�
 
 許可するには、エージェントを起動する前にシェルのプロファイルで変数を export するか、[ブロックされたコマンドを許可する](#allow-a-blocked-command)の手順で `"git.ssh-env": "off"` を指定してルールを無効にします。
 
+<span id="options-a-function-call-passes-to-git"></span>
+
+### 関数呼び出しが git に渡すオプション
+
+関数の本体は呼び出し位置で検査します。その本体にある `git` コマンドがサブコマンドの後ろに変数を取る場合は、呼び出し側のリテラルのオプションを加えてもう一度判定します。そのため `rmwt() { git worktree remove $2 "$1"; }; rmwt ~/project/wt-a --force` は `git.worktree-remove-force` としてブロックされます。同じ関数を `--force` なしで呼び出した場合は許可されたままです。
+
+<Accordion title="呼び出し側のオプションが届かない範囲">
+  この追加の判定で加わるのはオプションだけで、適用されるのは `git` だけです。加わるのは、その呼び出し自身に書かれたリテラルのオプションだけです。そのため、本体がさらに別の関数を呼び出す場合、外側の呼び出しに渡したオプションは内側の本体までは届きません。関数に渡した対象は検証できないままで、本体の `rm` や `sh -c` も影響を受けません。本体の別のコマンド向けに渡したオプションが原因で、呼び出しがブロックされることがあります。そのため `f() { ls $2; git worktree remove "$1"; }; f wt -f` はブロックされます。
+</Accordion>
+
 <span id="git-commands-in-a-temp-repository"></span>
 
 ### 一時リポジトリでの Git コマンド
@@ -496,6 +506,23 @@ CC Safety Net は、`bash -c`、`sh -c`、`sudo`、`env` などのラッパー�
 `bash -n` は構文を確認するだけなので、`-n` と `-c` だけを渡したシェルは、スクリプトの内容にかかわらず許可されます。どの語がスクリプトになるかを変えうるオプションや `-n` を打ち消しうるオプション（`+` で始まるオプションなど）は、`analysis.dynamic-shell-source` としてブロックされます。
 
 この方法で検査するインタープリターは、`python`、`python2`、`python3`、`node`、`ruby`、`perl` です。`python -c "print(1)"` も含めてインタープリターのワンライナーをすべてブロックするには、[paranoid のインタープリターチェック](/ja/configuration/modes#interpreter-one-liners-cc_safety_net_paranoid_interpreters=1)を有効にします。そのブロックには `interpreter.one-liner-paranoid` が付きます。
+
+<span id="bash-arrays"></span>
+
+### Bash の配列
+
+`NAME=( … )` と `NAME+=( … )` は 1 つの代入として読み取るため、配列には、同じ内容を引用符で囲んだ文字列と同じ判定が出ます。要素は複数行にまたがってもよく、間に `#` のコメントを書いても、`$( … )` を入れ子にしてもかまいません。
+
+| コマンド | 結果 | ルール ID |
+| --- | --- | --- |
+| `FILES=(docs/readme.md docs/notes.md); echo ok` | 許可 | |
+| `args=(-rf /); rm "${args[@]}"` | 許可 | |
+| `cmd=(git reset --hard); echo ok` | Standard のみ | `raw-text.dangerous-command` |
+| `cmd=(git reset --hard); "${cmd[@]}"` | ブロック | `raw-text.dangerous-command` |
+| `FILES=(docs/readme.md docs/notes.md` | Standard のみ | `analysis.strict-unparseable` |
+| `A=(a b) {rm,printf} -rf ~`、`A=(a b) awk '{print}' f` | ブロック | `analysis.strict-unparseable` |
+
+同じコマンドの中で代入より後ろに `${` 以外の `{` があると、引用符の有無にかかわらず同じようにブロックされます。シェルがそれを展開してコマンド名にするかどうかを判別できないためです。先に `;` で代入を区切れば、`FILES=(a b); awk '{print}' f` は許可されます。
 
 <span id="recursive-deletes-an-interpreter-runs-itself"></span>
 
