@@ -1,0 +1,123 @@
+---
+title: "Install CC Safety Net in Qwen Code"
+sidebarTitle: "Qwen Code"
+description: "Install CC Safety Net in Qwen Code with one PreToolUse hook in settings.json, see what the hook checks, make Qwen Code block when the hook fails, remove it, and read the doctor messages for a broken settings file."
+keywords:
+  - "qwen"
+  - "qwen code"
+  - "settings.json"
+  - "QWEN_HOME"
+  - "PreToolUse"
+  - "run_shell_command"
+---
+
+Run `npx -y cc-safety-net@latest install --qwen-code`. It adds one `PreToolUse` hook to Qwen Code's `settings.json`, so every tool call reaches CC Safety Net first. Then run `npx cc-safety-net doctor` to confirm the hook is active. Qwen Code hooks fail open, which means a hook that crashes or times out lets the call run. To change that, see [Make Qwen Code block when the hook fails](#make-qwen-code-block-when-the-hook-fails).
+
+## Install CC Safety Net in Qwen Code
+
+<Steps>
+  <Step title="Run the installer">
+    ```bash
+    npx -y cc-safety-net@latest install --qwen-code
+    ```
+  </Step>
+  <Step title="Confirm the hook is active">
+    ```bash
+    npx cc-safety-net doctor
+    ```
+  </Step>
+</Steps>
+
+## What the Qwen Code install changes
+
+The installer writes this managed entry into `hooks.PreToolUse` in Qwen Code's `settings.json`:
+
+```json
+{ "hooks": [{ "type": "command", "command": "npx -y cc-safety-net hook --qwen-code", "timeout": 30 }] }
+```
+
+The file is `~/.qwen/settings.json`, or `$QWEN_HOME/settings.json` when `QWEN_HOME` is set. See [Where Qwen Code keeps its settings](#where-qwen-code-keeps-its-settings).
+
+- The entry has no matcher, so every tool call reaches the hook, not only `run_shell_command`.
+- Install keeps every other key, hook event, and `PreToolUse` entry in the file. When `settings.json` does not exist, install creates it with that one `hooks` key.
+- Qwen Code accepts comments and trailing commas in `settings.json`. Install and uninstall write the file back as plain JSON, so your comments are lost.
+- Install, uninstall, and `doctor` read your user settings file only. They ignore a hook in any other Qwen Code settings file.
+
+## What the Qwen Code hook checks
+
+- `run_shell_command` and `monitor` are the command tools. The hook analyzes their commands and detects the shell dialect.
+- For other tools, the hook inspects the tool input for protected paths.
+- Calls from a subagent, and tools reached through `tool_call`, run the same hook.
+
+For an allowed call, the hook writes nothing, so Qwen Code's own confirmation prompt still applies.
+
+### Which directory the Qwen Code hook analyzes commands in
+
+A `run_shell_command` or `monitor` call can name the directory it runs in with `directory`, and the hook then analyzes the command there. Without that argument, the hook uses the session directory.
+
+- A relative `directory` resolves against the session directory.
+- The `directory` does not have to be inside the session directory.
+- The hook denies a `directory` that is blank, `null`, or not a string.
+- The hook denies a `directory` that is not an existing directory, and the denial names that directory.
+
+## What happens when the Qwen Code check fails
+
+Qwen Code hooks fail open, and install leaves that default in place. The tool call runs when the hook crashes, times out, prints JSON Qwen Code cannot parse, or cannot start because `npx` is missing.
+
+When CC Safety Net cannot reach a verdict, it allows the tool call and prints one stderr line naming what failed. [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/configuration/environment#block-on-hook-failure) turns that into a denial, and [what happens when analysis fails](/guides/security-model#what-happens-when-analysis-fails) says which failures still deny.
+
+### Make Qwen Code block when the hook fails
+
+From version 0.29.4, Qwen Code honors an `onFailure` field on a hook. Add `"onFailure": "block"` to the managed handler and Qwen Code denies a tool call whose hook fails:
+
+```json
+{ "hooks": [{ "type": "command", "command": "npx -y cc-safety-net hook --qwen-code", "timeout": 30, "onFailure": "block" }] }
+```
+
+[`install`](/reference/cli/install) and [`update`](/reference/cli/update) keep the value you set, and carry it over when they repair other drift in the entry. A fresh install writes no `onFailure`.
+
+## Qwen Code coverage limits
+
+- **Switches that turn the hook off.** `--safe-mode`, `--bare`, an entry in `hooks.disabled`, and `"enabled": false` or an `if` condition on the managed hook turn the hook off or narrow it. `doctor` reads none of them, though it does report [`disableAllHooks`](#qwen-code-runs-no-hooks).
+- **Unverified modes.** Whether a call reaches the hook in Code Mode (`tools.mode` set to `code_mode` or `repl`), in the managed tool runtime, or in a `qwen serve` session is unverified.
+- **`monitor` calls.** The hook analyzes `monitor` from Qwen Code's documented input, but was not exercised against a running Qwen Code `monitor` command.
+
+## Uninstall CC Safety Net from Qwen Code
+
+```bash
+npx -y cc-safety-net@latest uninstall --qwen-code
+```
+
+Uninstall removes only the managed handler and writes the file back. It never deletes `settings.json`, even when `hooks.PreToolUse` ends up empty. When the file holds no managed handler, uninstall writes nothing and reports the hook as not installed.
+
+## Where Qwen Code keeps its settings
+
+Qwen Code lets you move its home directory. CC Safety Net follows the same override, so it still finds relocated settings:
+
+- `$QWEN_HOME/settings.json` when `QWEN_HOME` is set and not empty.
+- Otherwise `<home>/.qwen/settings.json`.
+
+CC Safety Net uses the variable's value as written, with no `~` expansion.
+
+## Troubleshoot Qwen Code
+
+When `settings.json` has a problem, install stops and writes nothing. `doctor` prints the same message as `Error (Qwen Code): <message>`, counts Qwen Code as not configured, and exits `1`. Fix the file, then run the install again.
+
+| Problem | Message |
+| --- | --- |
+| The file does not parse | `Failed to parse Qwen Code settings <path>: <reason>` |
+| The root is not a JSON object | `Qwen Code settings <path> must be a JSON object` |
+| `hooks` is not an object | `Qwen Code settings <path> "hooks" must be an object` |
+| `hooks.PreToolUse` is not an array | `Qwen Code settings <path> "hooks.PreToolUse" must be an array` |
+
+If `doctor` warns about a changed hook entry, run the install again. [Managed hook drift](/reference/cli/doctor#managed-hook-drift) lists the warnings.
+
+### Qwen Code runs no hooks
+
+When `settings.json` sets `disableAllHooks` to `true`, Qwen Code runs no hooks at all. `doctor` counts Qwen Code as not configured and prints:
+
+```text
+Error (Qwen Code): "disableAllHooks" is true in <path>, so Qwen Code runs no hooks
+```
+
+Remove the key, or set it to `false`, then rerun `doctor`.

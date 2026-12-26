@@ -1,0 +1,133 @@
+---
+title: "在 Qwen Code 中安装 CC Safety Net"
+sidebarTitle: "Qwen Code"
+description: "通过 settings.json 中的一个 PreToolUse hook 在 Qwen Code 中安装 CC Safety Net，了解 hook 检查什么、如何让 Qwen Code 在 hook 失败时阻止调用、如何卸载，以及设置文件损坏时 doctor 给出的消息。"
+keywords:
+  - "qwen"
+  - "qwen code"
+  - "settings.json"
+  - "QWEN_HOME"
+  - "PreToolUse"
+  - "run_shell_command"
+---
+
+运行 `npx -y cc-safety-net@latest install --qwen-code`。它会在 Qwen Code 的 `settings.json` 中添加一个 `PreToolUse` hook，让每次工具调用都先经过 CC Safety Net。然后运行 `npx cc-safety-net doctor`，确认 hook 已生效。Qwen Code 的 hook 是 fail open：hook 崩溃或超时时，调用照常执行。要改变这一点，见[让 Qwen Code 在 hook 失败时阻止调用](#make-qwen-code-block-when-the-hook-fails)。
+
+## 在 Qwen Code 中安装 CC Safety Net
+
+<Steps>
+  <Step title="运行安装程序">
+    ```bash
+    npx -y cc-safety-net@latest install --qwen-code
+    ```
+  </Step>
+  <Step title="确认 hook 已生效">
+    ```bash
+    npx cc-safety-net doctor
+    ```
+  </Step>
+</Steps>
+
+## Qwen Code 安装会改动什么
+
+安装程序在 Qwen Code `settings.json` 的 `hooks.PreToolUse` 中写入以下托管条目：
+
+```json
+{ "hooks": [{ "type": "command", "command": "npx -y cc-safety-net hook --qwen-code", "timeout": 30 }] }
+```
+
+该文件是 `~/.qwen/settings.json`，设置了 `QWEN_HOME` 时为 `$QWEN_HOME/settings.json`。见 [Qwen Code 的设置存放位置](#where-qwen-code-keeps-its-settings)。
+
+- 该条目不带 matcher，因此到达 hook 的不只是 `run_shell_command`，而是每一次工具调用。
+- 安装会保留文件中其他所有键、hook 事件和 `PreToolUse` 条目。`settings.json` 不存在时，安装会新建一个只含这一个 `hooks` 键的文件。
+- Qwen Code 允许在 `settings.json` 中写注释和尾随逗号。安装和卸载写回的是普通 JSON，因此其中的注释会丢失。
+- 安装、卸载和 `doctor` 只读取用户设置文件，其他 Qwen Code 设置文件中的 hook 一律忽略。
+
+## Qwen Code hook 检查什么
+
+- 命令工具只有 `run_shell_command` 和 `monitor`，hook 会分析它们的命令，并自动识别 shell 方言。
+- 对其他工具，hook 检查工具输入中的受保护路径。
+- 来自子智能体的调用，以及通过 `tool_call` 调用的工具，都会经过同一个 hook。
+
+对允许的调用，hook 不输出任何内容，因此 Qwen Code 自己的确认提示照常生效。
+
+### Qwen Code hook 在哪个目录下分析命令
+
+`run_shell_command` 或 `monitor` 调用可以用 `directory` 指定自己运行的目录，hook 就改在那个目录下分析命令。不带这个参数时，hook 使用会话目录。
+
+- 相对路径的 `directory` 按会话目录解析。
+- `directory` 不必位于会话目录之内。
+- `directory` 为空白、为 `null` 或不是字符串时，hook 拒绝该调用。
+- `directory` 不是已存在的目录时，hook 拒绝该调用，拒绝消息中会写明该目录。
+
+## Qwen Code 检查失败时会怎样
+
+Qwen Code 的 hook 是 fail open，安装保持这个默认行为不变。hook 崩溃、超时、输出 Qwen Code 无法解析的 JSON，或因缺少 `npx` 而无法启动时，工具调用照常执行。
+
+CC Safety Net 无法判定时，会放行该工具调用，并在 stderr 上打印一行说明失败原因。设置 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure) 可改为拒绝该调用。哪些失败仍然拒绝，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
+
+<span id="make-qwen-code-block-when-the-hook-fails"></span>
+
+### 让 Qwen Code 在 hook 失败时阻止调用
+
+从 0.29.4 版起，Qwen Code 支持 hook 上的 `onFailure` 字段。在托管处理程序中加上 `"onFailure": "block"`，Qwen Code 就会拒绝 hook 失败的工具调用：
+
+```json
+{ "hooks": [{ "type": "command", "command": "npx -y cc-safety-net hook --qwen-code", "timeout": 30, "onFailure": "block" }] }
+```
+
+[`install`](/zh-Hans/reference/cli/install) 和 [`update`](/zh-Hans/reference/cli/update) 会保留已设置的值，修复该条目中其他漂移时也会带上它。全新安装不写入 `onFailure`。
+
+<span id="qwen-code-coverage-limits"></span>
+
+## Qwen Code 的覆盖限制
+
+- **关闭 hook 的开关。** `--safe-mode`、`--bare`、`hooks.disabled` 中的条目，以及托管 hook 上的 `"enabled": false` 或 `if` 条件，都会关闭 hook 或缩小它的范围。这些 `doctor` 都不读取，但会报告 [`disableAllHooks`](#qwen-code-runs-no-hooks)。
+- **未经验证的模式。** 在 Code Mode（`tools.mode` 为 `code_mode` 或 `repl`）、托管工具运行时和 `qwen serve` 会话中，调用是否会到达 hook 尚未验证。
+- **`monitor` 调用。** hook 按 Qwen Code 文档记载的输入分析 `monitor`，但未在实际运行的 Qwen Code `monitor` 命令上验证过。
+
+## 从 Qwen Code 卸载 CC Safety Net
+
+```bash
+npx -y cc-safety-net@latest uninstall --qwen-code
+```
+
+卸载只移除托管处理程序，然后写回文件。即使 `hooks.PreToolUse` 最终变为空，卸载也不会删除 `settings.json`。文件中没有托管处理程序时，卸载不写入任何内容，并报告该 hook 未安装。
+
+<span id="where-qwen-code-keeps-its-settings"></span>
+
+## Qwen Code 的设置存放位置
+
+Qwen Code 允许移动它的主目录。CC Safety Net 遵循同样的覆盖规则，因此设置移动后也能找到：
+
+- 设置了 `QWEN_HOME` 且不为空时，为 `$QWEN_HOME/settings.json`。
+- 否则为 `<home>/.qwen/settings.json`。
+
+CC Safety Net 按原样使用变量的值，不展开 `~`。
+
+<span id="troubleshoot-qwen-code"></span>
+
+## Qwen Code 故障排除
+
+`settings.json` 有问题时，安装会停止，不写入任何内容。`doctor` 以 `Error (Qwen Code): <message>` 的形式打印同一条消息，把 Qwen Code 计为未配置，并以 `1` 退出。修复该文件后重新运行安装。
+
+| 问题 | 消息 |
+| --- | --- |
+| 文件无法解析 | `Failed to parse Qwen Code settings <path>: <reason>` |
+| 根不是 JSON 对象 | `Qwen Code settings <path> must be a JSON object` |
+| `hooks` 不是对象 | `Qwen Code settings <path> "hooks" must be an object` |
+| `hooks.PreToolUse` 不是数组 | `Qwen Code settings <path> "hooks.PreToolUse" must be an array` |
+
+如果 `doctor` 警告 hook 条目被改动，请重新运行安装。警告列表见[托管 hook 漂移](/zh-Hans/reference/cli/doctor#managed-hook-drift)。
+
+<span id="qwen-code-runs-no-hooks"></span>
+
+### Qwen Code 不运行任何 hook
+
+`settings.json` 把 `disableAllHooks` 设为 `true` 时，Qwen Code 完全不运行 hook。`doctor` 会把 Qwen Code 计为未配置，并打印：
+
+```text
+Error (Qwen Code): "disableAllHooks" is true in <path>, so Qwen Code runs no hooks
+```
+
+删除该键，或把它设为 `false`，然后重新运行 `doctor`。

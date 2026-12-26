@@ -1,0 +1,133 @@
+---
+title: "Qwen Code に CC Safety Net をインストールする"
+sidebarTitle: "Qwen Code"
+description: "settings.json に PreToolUse フックを 1 つ追加して Qwen Code に CC Safety Net をインストールする方法、フックが検査する内容、フックの失敗時に Qwen Code にブロックさせる方法、アンインストール方法、壊れた設定ファイルに対する doctor のメッセージを説明します。"
+keywords:
+  - "qwen"
+  - "qwen code"
+  - "settings.json"
+  - "QWEN_HOME"
+  - "PreToolUse"
+  - "run_shell_command"
+---
+
+`npx -y cc-safety-net@latest install --qwen-code` を実行すると、Qwen Code の `settings.json` に `PreToolUse` フックが 1 つ追加され、すべてのツール呼び出しが最初に CC Safety Net を通るようになります。続けて `npx cc-safety-net doctor` を実行し、フックが有効か確認してください。Qwen Code のフックはフェイルオープンです。フックがクラッシュしたりタイムアウトしたりすると、その呼び出しはそのまま実行されます。この動作を変更するには、[フックが失敗したときに Qwen Code にブロックさせる](#make-qwen-code-block-when-the-hook-fails)を参照してください。
+
+## Qwen Code に CC Safety Net をインストールする
+
+<Steps>
+  <Step title="インストーラーを実行する">
+    ```bash
+    npx -y cc-safety-net@latest install --qwen-code
+    ```
+  </Step>
+  <Step title="フックが有効か確認する">
+    ```bash
+    npx cc-safety-net doctor
+    ```
+  </Step>
+</Steps>
+
+## Qwen Code のインストールで変わること
+
+インストーラーは、Qwen Code の `settings.json` の `hooks.PreToolUse` に次の管理対象エントリを書き込みます。
+
+```json
+{ "hooks": [{ "type": "command", "command": "npx -y cc-safety-net hook --qwen-code", "timeout": 30 }] }
+```
+
+対象のファイルは `~/.qwen/settings.json` で、`QWEN_HOME` が設定されている場合は `$QWEN_HOME/settings.json` です。[Qwen Code の設定の場所](#where-qwen-code-keeps-its-settings)を参照してください。
+
+- このエントリにはマッチャーがありません。そのため `run_shell_command` だけでなく、すべてのツール呼び出しがフックに届きます。
+- インストールは、ファイル内の他のキー、フックイベント、`PreToolUse` エントリをすべてそのまま残します。`settings.json` が存在しない場合は、この `hooks` キーだけを持つファイルを作ります。
+- Qwen Code は `settings.json` のコメントと末尾のカンマを受け付けます。インストールとアンインストールは通常の JSON として書き戻すため、コメントは残りません。
+- インストール、アンインストール、`doctor` が読み取るのは、ユーザー設定のファイルだけです。他の Qwen Code の設定ファイルにあるフックは無視します。
+
+## Qwen Code のフックが検査する内容
+
+- コマンドを実行するツールは `run_shell_command` と `monitor` です。フックはそのコマンドを解析し、シェルの方言を自動判定します。
+- その他のツールについては、ツール入力に保護対象のパスが含まれていないかを検査します。
+- サブエージェントからの呼び出しも、`tool_call` 経由で呼ばれるツールも、同じフックを通ります。
+
+許可する呼び出しにはフックが何も出力しないため、Qwen Code 自身の確認プロンプトもそのまま働きます。
+
+### Qwen Code のフックがコマンドを解析するディレクトリ
+
+`run_shell_command` と `monitor` の呼び出しは、実行するディレクトリを `directory` で指定でき、その場合フックはそのディレクトリを基準にコマンドを解析します。この引数がない場合は、セッションのディレクトリを使います。
+
+- 相対パスの `directory` は、セッションのディレクトリを基準に解決します。
+- `directory` はセッションのディレクトリの内側でなくてもかまいません。
+- `directory` が空または空白だけの場合、`null` の場合、文字列でない場合は拒否します。
+- 既存のディレクトリでない `directory` も拒否し、拒否の理由にそのディレクトリを示します。
+
+## Qwen Code のチェックが失敗したときの動作
+
+Qwen Code のフックはフェイルオープンです。インストールはこの既定の動作をそのままにします。フックがクラッシュした場合、タイムアウトした場合、Qwen Code がパースできない JSON を出力した場合、`npx` が見つからず起動できない場合は、そのツール呼び出しはそのまま実行されます。
+
+CC Safety Net が判定を出せないとき、そのツール呼び出しを許可し、何が失敗したかを示す 1 行を標準エラー出力に書き出します。[`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/ja/configuration/environment#block-on-hook-failure) を設定すると、これが拒否に変わります。どの失敗が拒否のままかは[解析に失敗したときの動作](/ja/guides/security-model#what-happens-when-analysis-fails)にまとめています。
+
+<span id="make-qwen-code-block-when-the-hook-fails"></span>
+
+### フックが失敗したときに Qwen Code にブロックさせる
+
+Qwen Code はバージョン 0.29.4 以降、フックの `onFailure` フィールドに対応しています。管理対象のハンドラーに `"onFailure": "block"` を追加すると、フックが失敗したツール呼び出しを Qwen Code が拒否します。
+
+```json
+{ "hooks": [{ "type": "command", "command": "npx -y cc-safety-net hook --qwen-code", "timeout": 30, "onFailure": "block" }] }
+```
+
+[`install`](/ja/reference/cli/install) と [`update`](/ja/reference/cli/update) は設定した値を保持し、エントリの他の設定ずれを直すときも引き継ぎます。新規インストールでは `onFailure` を書き込みません。
+
+<span id="qwen-code-coverage-limits"></span>
+
+## Qwen Code での保護範囲の制限
+
+- **フックをオフにするスイッチ。** `--safe-mode`、`--bare`、`hooks.disabled` のエントリ、管理対象のフックに付けた `"enabled": false` や `if` 条件は、フックをオフにするか、その対象を狭めます。`doctor` はいずれも読み取りませんが、[`disableAllHooks`](#qwen-code-runs-no-hooks) は報告します。
+- **未検証のモード。** Code Mode（`tools.mode` が `code_mode` または `repl`）、マネージドツールランタイム、`qwen serve` のセッションで、呼び出しがフックに届くかどうかは未検証です。
+- **`monitor` の呼び出し。** フックは Qwen Code のドキュメントにある入力をもとに `monitor` を解析しますが、動作中の Qwen Code の `monitor` コマンドでは試していません。
+
+## Qwen Code から CC Safety Net をアンインストールする
+
+```bash
+npx -y cc-safety-net@latest uninstall --qwen-code
+```
+
+アンインストールは管理対象のハンドラーだけを取り除き、ファイルを書き戻します。`hooks.PreToolUse` が空になっても、`settings.json` は削除しません。管理対象のハンドラーがファイルにない場合は何も書き込まず、フックは未インストールと報告します。
+
+<span id="where-qwen-code-keeps-its-settings"></span>
+
+## Qwen Code の設定の場所
+
+Qwen Code ではホームディレクトリを移動できます。CC Safety Net も同じ規則で設定の場所を決めるため、移動した設定も見つけられます。
+
+- `QWEN_HOME` が設定されていて空でなければ、`$QWEN_HOME/settings.json`。
+- それ以外の場合は `<home>/.qwen/settings.json`。
+
+CC Safety Net は環境変数の値を書かれたとおりに使い、`~` は展開しません。
+
+<span id="troubleshoot-qwen-code"></span>
+
+## Qwen Code のトラブルシューティング
+
+`settings.json` に問題があると、インストールは何も書き込まずに停止します。`doctor` は同じメッセージを `Error (Qwen Code): <message>` の形で表示し、Qwen Code を未設定として数え、終了コード `1` で終了します。ファイルを修正してから、インストールをやり直してください。
+
+| 問題 | メッセージ |
+| --- | --- |
+| ファイルをパースできない | `Failed to parse Qwen Code settings <path>: <reason>` |
+| ルートが JSON オブジェクトではない | `Qwen Code settings <path> must be a JSON object` |
+| `hooks` がオブジェクトではない | `Qwen Code settings <path> "hooks" must be an object` |
+| `hooks.PreToolUse` が配列ではない | `Qwen Code settings <path> "hooks.PreToolUse" must be an array` |
+
+フックのエントリが変更されていると `doctor` が警告した場合は、インストールをやり直してください。警告の一覧は[管理対象フックの設定ずれ](/ja/reference/cli/doctor#managed-hook-drift)にあります。
+
+<span id="qwen-code-runs-no-hooks"></span>
+
+### Qwen Code がフックを一切実行しない
+
+`settings.json` で `disableAllHooks` が `true` になっていると、Qwen Code はフックを一切実行しません。`doctor` は Qwen Code を未設定として数え、次のように表示します。
+
+```text
+Error (Qwen Code): "disableAllHooks" is true in <path>, so Qwen Code runs no hooks
+```
+
+このキーを削除するか `false` に設定してから、`doctor` をもう一度実行してください。
