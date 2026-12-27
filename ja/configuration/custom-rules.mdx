@@ -108,7 +108,7 @@ CC Safety Net は heredoc の読み取り側を判定するときも、宣言し
 
 ## コミュニティ製のシェルツール
 
-プラグインは、エージェントに独自のシェルツールを追加できます。たとえば `dsh-ops` プラグインは `ops_bash` と `ops_run_background` を追加します。CC Safety Net はこれらの名前を知らないため、パスの引数は検査しますが、`command` をシェルコマンドとしては読みません。宣言するまでは、`ops_bash` で `git reset --hard` を実行してもブロックされません。
+プラグインは、エージェントに独自のシェルツールを追加できます。たとえば `dsh-ops` プラグインは `ops_bash` と `ops_run_background` を追加します。CC Safety Net はこれらの名前を知らないため、パスの引数は検査しますが、ツールが実行するコマンドは読み取りません。宣言するまでは、`ops_bash` で `git reset --hard` を実行してもブロックされません。
 
 ツールを宣言すると、CC Safety Net はそのコマンドを解析します。
 
@@ -118,6 +118,9 @@ npx -y cc-safety-net rule tool add ops_bash ops_run_background
 
 # Name the argument that carries the working directory
 npx -y cc-safety-net rule tool add ops_run_background --cwd-arg dir
+
+# Name the argument that carries the command
+npx -y cc-safety-net rule tool add ctx_execute --command-arg code
 
 # Declare a tool that runs its commands on another machine
 npx -y cc-safety-net rule tool add phone_shell --no-cwd-arg
@@ -141,6 +144,7 @@ npx -y cc-safety-net rule tool remove ops_bash
   "command_tools": [
     "ops_bash",
     { "name": "ops_run_background", "cwd": "dir" },
+    { "name": "ctx_execute", "command": "code" },
     { "name": "phone_shell", "cwd": false }
   ]
 }
@@ -151,6 +155,7 @@ npx -y cc-safety-net rule tool remove ops_bash
 - 名前は、エージェントが送るツール名と大文字・小文字まで完全に一致させます。`rule tool add` は `read` のような組み込みのファイルツール名は拒否しますが、他のエージェントが組み込みで持つシェルツール名（`shell` など）は宣言できます。[`rule tool add` の名前のエラー](/ja/reference/cli/rule#rule-tool-add-name-errors)を参照してください。
 - `cwd` には、作業ディレクトリを渡す引数の名前を指定します。指定しない場合は `workdir`、`cwd`、`working_directory` を読み、どれもなければセッションのワークスペースを使います。作業ディレクトリが空白の場合は `tool-call.malformed`、存在しないディレクトリの場合は `cwd.requested-unusable` として呼び出しを拒否します。
 - `"cwd": false` は、スマートフォンやリモートホストなど、別のマシンでコマンドを実行するツールに使います。CC Safety Net はこのツールでは作業ディレクトリの引数を読まないため、上記の拒否はどちらも起きず、セッションのワークスペースを基準に各コマンドを検査します。`rm -rf build` のような相対パスは、リモートの作業ディレクトリではなく、このワークスペース内にあるものとして判定されます。
+- `command` には、シェルコマンドを渡す引数の名前を指定します。コマンドを `command` 以外の引数で受け取るツール向けです。この引数の値は、文字列または文字列の配列です。配列の場合、CC Safety Net は各文字列を個別に解析するため、あるエントリの `cd` は次のエントリに影響しません。拒否されたエントリが 1 つでもあれば、呼び出し全体を拒否します。
 - [Hermes Agent](/ja/installation/hermes-agent#hermes-agent-coverage-limits) と [OpenClaw](/ja/installation/openclaw#openclaw-coverage-limits) は自前のツールだけを CC Safety Net に渡すため、宣言しても効果はありません。
 
 宣言は `rule.json` に保存されるため、`rule.json` を読み取れないと、そのスコープのツールは失われます。ファイルを手で編集したら `npx -y cc-safety-net rule verify` を実行してください。
@@ -247,7 +252,7 @@ npx -y cc-safety-net rule tool remove ops_bash
 </ParamField>
 
 <ParamField body="command_tools" type="array">
-  プラグインのシェルツールです。CC Safety Net はその `command` を組み込みのシェルツールと同じように解析します。各項目は、ツール名か `{ "name": "ops_bash", "cwd": "dir" }` のようなオブジェクトで、`cwd` には引数名か `false` を指定します。既定値は空の配列です。名前は一意でなければならず、組み込みのファイルツール名は指定できません。[コミュニティ製のシェルツール](#community-shell-tools)を参照してください。
+  プラグインのシェルツールです。CC Safety Net はそのコマンドを組み込みのシェルツールと同じように解析します。各項目は、ツール名か `{ "name": "ops_bash", "cwd": "dir" }` のようなオブジェクトで、`cwd` には引数名か `false` を、`command` にはコマンドを渡す引数の名前を指定します。既定値は空の配列です。名前は一意でなければならず、組み込みのファイルツール名は指定できません。[コミュニティ製のシェルツール](#community-shell-tools)を参照してください。
 </ParamField>
 
 メッセージとエージェント向けの意図（`intent`）の両方を変えるオーバーライドは、次のようになります。

@@ -100,7 +100,7 @@ The wrappers you add live in `rule.json`, so an unreadable `rule.json` drops the
 
 ## Community shell tools
 
-A plugin can give an agent its own shell tool. The `dsh-ops` plugin, for example, adds `ops_bash` and `ops_run_background`. CC Safety Net does not know those names, so it checks their path arguments but never reads their `command` as a shell command. Until you declare them, `ops_bash` can run `git reset --hard` unblocked.
+A plugin can give an agent its own shell tool. The `dsh-ops` plugin, for example, adds `ops_bash` and `ops_run_background`. CC Safety Net does not know those names, so it checks their path arguments but never reads the command they run. Until you declare them, `ops_bash` can run `git reset --hard` unblocked.
 
 Declare the tool and CC Safety Net analyzes its commands:
 
@@ -110,6 +110,9 @@ npx -y cc-safety-net rule tool add ops_bash ops_run_background
 
 # Name the argument that carries the working directory
 npx -y cc-safety-net rule tool add ops_run_background --cwd-arg dir
+
+# Name the argument that carries the command
+npx -y cc-safety-net rule tool add ctx_execute --command-arg code
 
 # Declare a tool that runs its commands on another machine
 npx -y cc-safety-net rule tool add phone_shell --no-cwd-arg
@@ -133,6 +136,7 @@ That writes the `command_tools` array:
   "command_tools": [
     "ops_bash",
     { "name": "ops_run_background", "cwd": "dir" },
+    { "name": "ctx_execute", "command": "code" },
     { "name": "phone_shell", "cwd": false }
   ]
 }
@@ -143,6 +147,7 @@ From the next tool call, a declared call gets the same built-in rules, custom ru
 - The name must match the tool name the agent sends exactly, including case. `rule tool add` refuses a built-in file tool name such as `read`, but accepts a shell tool name another agent has built in, such as `shell`. See [`rule tool add` name errors](/reference/cli/rule#rule-tool-add-name-errors).
 - `cwd` names the argument that holds the working directory. Without it, CC Safety Net reads `workdir`, `cwd`, or `working_directory`, then falls back to the session workspace. A blank working directory denies the call as `tool-call.malformed`, and a directory that does not exist denies it as `cwd.requested-unusable`.
 - `"cwd": false` is for a tool that runs its commands on another machine, such as a phone or a remote host. CC Safety Net reads no working-directory argument for it, so neither denial above applies, and checks each command against the session workspace. A relative path such as `rm -rf build` is judged inside that workspace, not in the remote directory.
+- `command` names the argument that holds the shell command, for a tool that does not call it `command`. That argument is a string or an array of strings. CC Safety Net analyzes each string of an array on its own, so a `cd` in one entry does not change the next, and one denied entry denies the call.
 - [Hermes Agent](/installation/hermes-agent#hermes-agent-coverage-limits) and [OpenClaw](/installation/openclaw#openclaw-coverage-limits) pass only their own tools to CC Safety Net, so a declaration has no effect there.
 
 Declarations live in `rule.json`, so an unreadable `rule.json` drops that scope's tools. Run `npx -y cc-safety-net rule verify` after editing the file by hand.
@@ -239,7 +244,7 @@ Declarations live in `rule.json`, so an unreadable `rule.json` drops that scope'
 </ParamField>
 
 <ParamField body="command_tools" type="array">
-  Plugin shell tools whose `command` CC Safety Net analyzes like a built-in shell tool's. Each entry is a tool name, or an object like `{ "name": "ops_bash", "cwd": "dir" }`, where `cwd` is an argument name or `false`. Defaults to an empty array. Names must be unique and must not be built-in file tool names. See [Community shell tools](#community-shell-tools).
+  Plugin shell tools whose command CC Safety Net analyzes like a built-in shell tool's. Each entry is a tool name, or an object like `{ "name": "ops_bash", "cwd": "dir" }`, where `cwd` is an argument name or `false` and `command` names the argument that holds the command. Defaults to an empty array. Names must be unique and must not be built-in file tool names. See [Community shell tools](#community-shell-tools).
 </ParamField>
 
 An override that changes both the message and the agent-facing intent looks like this:
