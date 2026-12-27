@@ -1,7 +1,7 @@
 ---
-title: "在 DeepSeek Harness 中安装 CC Safety Net"
+title: "为 DeepSeek Harness 桌面版和网页版安装防护插件"
 sidebarTitle: "DeepSeek Harness"
-description: "以 profile 插件 bundle 的形式为 DeepSeek Harness 的 web 和 Desktop profile 安装 CC Safety Net，把它添加到其他 profile，了解其工具 guard 检查什么、遇到未声明的插件 shell 工具时会提示什么、如何卸载，以及如何解决桌面应用和启用相关的错误。"
+description: "为 DeepSeek Harness 的 web 和 desktop 两个 profile 安装 CC Safety Net，了解为什么要退出桌面应用、何时需要 pnpm，以及如何验证插件是否生效。"
 keywords:
   - "deepseek harness"
   - "dsh"
@@ -13,30 +13,30 @@ keywords:
   - "pnpm"
 ---
 
-先退出 DeepSeek Harness 桌面应用，再运行 `npx -y cc-safety-net@latest install --deepseek-harness`。它会把 CC Safety Net 作为插件 bundle 添加到 `web` profile 和 `desktop` profile。该 bundle 注册一个只能拒绝的工具 guard：它可以阻止工具调用，但从不批准调用。安装后运行 `npx cc-safety-net doctor`，确认 bundle 已生效。
+退出 DeepSeek Harness 桌面应用后，运行 `npx -y cc-safety-net@latest install --deepseek-harness`。安装程序会把 CC Safety Net 插件添加到 `web` profile。如果已有 `desktop` profile，也会一并安装。
 
 ## 在 DeepSeek Harness 中安装 CC Safety Net
 
 <Steps>
-  <Step title="打开一次桌面应用，然后退出">
-    打开一次 DeepSeek Harness 桌面应用，然后退出。
+  <Step title="如果使用桌面版，先创建 profile">
+    首次打开桌面应用时会创建 `desktop` profile。随后退出应用，因为只有关闭应用后才能更改桌面版插件。如果只用网页版，可以跳过这一步。
   </Step>
   <Step title="确认 pnpm 在 PATH 上">
-    确保 `pnpm` 在你的 `PATH` 上。
+    DeepSeek Harness 通过 `pnpm` 添加插件包。请在准备安装插件的终端中运行 `pnpm --version`。
   </Step>
   <Step title="运行安装程序">
     ```bash
     npx -y cc-safety-net@latest install --deepseek-harness
     ```
   </Step>
-  <Step title="确认 bundle 已生效">
+  <Step title="检查插件配置">
     ```bash
     npx cc-safety-net doctor
     ```
+
+    在 `Hook Integration` 中找到 DeepSeek Harness。`Configured` 表示 `doctor` 在磁盘上的 profile 清单中找到了配置。用你常用的 profile 启动 DeepSeek Harness，再[用一条无害的命令验证插件是否生效](/zh-Hans/quickstart#verify-agent)。
   </Step>
 </Steps>
-
-只有 `desktop` profile 已存在时，安装才会覆盖它，所以要先打开一次桌面应用。之所以要退出，是因为桌面应用的插件只能在应用关闭时改动。DeepSeek Harness 需要 `PATH` 上有 `pnpm` 才能添加 bundle。
 
 安装成功会报告 `Added cc-safety-net to the DeepSeek Harness Desktop and web profiles.`。只覆盖 web profile 时，消息中的 `the Desktop and web profiles` 会换成 `the web profile`。
 
@@ -70,13 +70,19 @@ dsh plugin --profile <name> add cc-safety-net
 
 ## DeepSeek Harness 工具 guard 检查什么
 
-DeepSeek Harness 在其他所有 `tools/pre-execute` 监听器（包括审批和 Auto review）之后运行该 guard。
+DeepSeek Harness 在其他所有 `tools/pre-execute` 监听器（包括审批和 Auto review）之后运行该 guard。它只能阻止工具调用，不能批准调用。
 
 - `bash` 调用交给 POSIX 分析器。
 - `pwsh` 调用交给 PowerShell 分析器。
 - 文件类和搜索类工具调用由路径保护和机密保护检查。
 
 只有在你声明某个插件自带的工具之后，guard 才会读取它的 `command`。见[插件 shell 工具未被检查时](#when-a-plugin-shell-tool-goes-unchecked)。
+
+### 为什么能拦下 Git 强推，却允许删除项目里的某些目录？
+
+默认的 [Git 规则](/zh-Hans/reference/blocked-commands#git-commands)会拦截 `git push --force`，因为强推可能覆盖远端历史。[文件删除规则](/zh-Hans/reference/blocked-commands#filesystem-commands)则取决于目标路径。在 `standard` 模式下，如果 `cache` 是项目当前工作目录下的普通子目录，`rm -rf ./cache` 就会放行。
+
+如果也要拦截对工作目录内非临时目录的递归删除，请按[安全级别](/zh-Hans/configuration/modes)中的说明启用 `paranoid_rm`。用 [`explain`](/zh-Hans/reference/cli/explain) 就能预览判定结果，无需实际执行命令。
 
 <span id="when-a-plugin-shell-tool-goes-unchecked"></span>
 

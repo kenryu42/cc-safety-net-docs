@@ -1,7 +1,7 @@
 ---
-title: "DeepSeek Harness に CC Safety Net をインストールする"
+title: "DeepSeek Harness のデスクトップ版と Web 版に保護プラグインを導入する"
 sidebarTitle: "DeepSeek Harness"
-description: "web プロファイルと desktop プロファイルのプラグインバンドルとして、DeepSeek Harness に CC Safety Net をインストールします。ほかのプロファイルへの追加、ツールガードがチェックする内容、未宣言のプラグインのシェルツールについて通知する内容、削除方法、デスクトップアプリと有効化に関するエラーの解決方法も説明します。"
+description: "CC Safety Net を web と desktop の両プロファイルに追加する手順です。デスクトップアプリを終了する理由、pnpm の役割、動作確認の方法を説明します。"
 keywords:
   - "deepseek harness"
   - "dsh"
@@ -13,30 +13,30 @@ keywords:
   - "pnpm"
 ---
 
-DeepSeek Harness のデスクトップアプリを終了してから、`npx -y cc-safety-net@latest install --deepseek-harness` を実行します。CC Safety Net が、プラグインバンドルとして `web` プロファイルと `desktop` プロファイルに追加されます。このバンドルは拒否専用のツールガードを登録します。ツール呼び出しをブロックすることはあっても、承認することはないチェックです。インストール後は、`npx cc-safety-net doctor` を実行してバンドルが有効か確認してください。
+デスクトップアプリを終了し、`npx -y cc-safety-net@latest install --deepseek-harness` を実行します。インストーラーは DeepSeek Harness の `web` プロファイルに CC Safety Net を追加します。`desktop` プロファイルがすでにあれば、そちらにも追加します。
 
 ## DeepSeek Harness に CC Safety Net をインストールする
 
 <Steps>
-  <Step title="デスクトップアプリを一度起動してから終了する">
-    DeepSeek Harness のデスクトップアプリを一度起動し、終了します。
+  <Step title="デスクトップ版を使う場合はプロファイルを作成する">
+    デスクトップアプリを一度起動して `desktop` プロファイルを作成し、アプリを終了します。アプリの起動中はプラグインを変更できません。Web 版だけを使う場合、この手順は不要です。
   </Step>
   <Step title="pnpm が PATH にあるか確認する">
-    `pnpm` が `PATH` 上にあることを確認します。
+    プラグインバンドルの追加には `pnpm` が必要です。インストール先のターミナルで `pnpm --version` を実行してください。
   </Step>
   <Step title="インストーラーを実行する">
     ```bash
     npx -y cc-safety-net@latest install --deepseek-harness
     ```
   </Step>
-  <Step title="バンドルが有効か確認する">
+  <Step title="プラグインの設定を確認する">
     ```bash
     npx cc-safety-net doctor
     ```
+
+    `Hook Integration` の DeepSeek Harness の行に `Configured` と表示されれば、ディスク上のマニフェストに設定があります。使用するプロファイルで起動し、[プラグインが確認用のコマンドをブロックするか試してください](/ja/quickstart#verify-agent)。
   </Step>
 </Steps>
-
-インストールが `desktop` プロファイルを対象にするのは、そのプロファイルがすでに存在する場合だけです。そのため、先にデスクトップアプリを一度起動しておきます。終了しておくのは、デスクトップアプリのプラグインはアプリを閉じている間しか変更できないためです。DeepSeek Harness がバンドルを追加するには、`PATH` 上に `pnpm` が必要です。
 
 インストールが成功すると、`Added cc-safety-net to the DeepSeek Harness Desktop and web profiles.` と報告されます。web プロファイルだけを処理した場合は、`the Desktop and web profiles` の部分が `the web profile` になります。
 
@@ -70,13 +70,19 @@ dsh plugin --profile <name> add cc-safety-net
 
 ## DeepSeek Harness のツールガードがチェックする内容
 
-DeepSeek Harness はこのガードを、承認や Auto review を含むほかのすべての `tools/pre-execute` リスナーの後に実行します。
+DeepSeek Harness はこのガードを、承認や Auto review を含むほかのすべての `tools/pre-execute` リスナーの後に実行します。ガードはツール呼び出しをブロックできますが、承認はできません。
 
 - `bash` の呼び出しは POSIX アナライザーに渡します。
 - `pwsh` の呼び出しは PowerShell アナライザーに渡します。
 - ファイル系と検索系のツール呼び出しは、パスとシークレットの保護でチェックします。
 
 プラグイン独自のツールの `command` を読み取るのは、そのツールを宣言したあとだけです。[プラグインのシェルツールがチェックされない場合](#when-a-plugin-shell-tool-goes-unchecked)を参照してください。
+
+### 強制プッシュはブロックされるのに、なぜ一部のディレクトリは削除できるのですか？
+
+既定の [Git ルール](/ja/reference/blocked-commands#git-commands)では、リモートの履歴を上書きするおそれがある `git push --force` をブロックします。[ファイル削除の判定](/ja/reference/blocked-commands#filesystem-commands)は削除先によって変わります。`standard` では、`cache` がプロジェクトの作業ディレクトリ内にある通常のサブディレクトリなら、`rm -rf ./cache` を許可します。
+
+一時ディレクトリを除き、作業ディレクトリ内の再帰削除もブロックするには、[安全レベルの設定](/ja/configuration/modes)で `paranoid_rm` を有効にします。[`explain`](/ja/reference/cli/explain) を使えば、コマンドを実行せずに判定を確認できます。
 
 <span id="when-a-plugin-shell-tool-goes-unchecked"></span>
 

@@ -1,7 +1,7 @@
 ---
-title: "CC Safety Net が破壊的コマンドをインターセプトしてブロックする仕組み"
+title: "実行前フックが破壊的なコマンドをブロックする仕組み"
 sidebarTitle: "仕組み"
-description: "1 つのツール呼び出しがエージェントから許可またはブロックに至るまでの流れを説明します。ローカルのルールベースのパーサー、4 つの連携方式、検査の順序、アナライザーが見抜く書き方、ブロックメッセージ、判定が予想と違ったときの調べ方を扱います。"
+description: "エージェントのツール呼び出しを手元の環境でチェックする手順を説明します。ブロックの原因となったルール、エージェントが受け取るメッセージ、監査ログの確認方法がわかります。"
 ---
 
 CC Safety Net は実行前フックです。コーディングエージェントが実行しようとするシェルコマンドとファイル操作を 1 つずつ受け取り、手元のマシンで検査して、操作が OS に届く前に許可かブロックを返します。ブロックされた呼び出しは実行されず、エージェントには理由と代わりに取るべき行動を伝えるメッセージが返ります。
@@ -36,11 +36,11 @@ CC Safety Net は実行前フックです。コーディングエージェント
 
 ## 連携方式
 
-CC Safety Net は 4 つの連携方式で 17 のエージェントに対応しています。どの方式でも検査の内容は同じで、同じ呼び出しには同じ判定が出ます。
+エージェントとの連携方式は 4 つあります。どの方式でも、同じエンジンがツール呼び出しをチェックします。
 
 | 方式 | エージェント | エージェントが CC Safety Net を呼び出す方法 |
 | --- | --- | --- |
-| 標準入力のフックサブプロセス | [Antigravity CLI](/ja/installation/antigravity-cli)、[Claude Code](/ja/installation/claude-code)、[Codex](/ja/installation/codex)、[Cursor](/ja/installation/cursor)、[Devin CLI](/ja/installation/devin-cli)、[Factory Droid](/ja/installation/factory-droid)、[Gemini CLI](/ja/installation/gemini-cli)、[GitHub Copilot CLI](/ja/installation/github-copilot-cli)、[Grok Build](/ja/installation/grok-build)、[Hermes Agent](/ja/installation/hermes-agent)、[Kimi Code](/ja/installation/kimi-code)、[Qwen Code](/ja/installation/qwen-code) | エージェントはツール呼び出しのたびに [`cc-safety-net hook`](/ja/reference/cli/hook) を短命のプロセスとして実行し、呼び出し内容を JSON で標準入力に渡します。 |
+| 標準入力のフックサブプロセス | [Antigravity CLI](/ja/installation/antigravity-cli)、[Claude Code](/ja/installation/claude-code)、[Codex](/ja/installation/codex)、[Cursor](/ja/installation/cursor)、[Devin CLI](/ja/installation/devin-cli)、[Factory Droid](/ja/installation/factory-droid)、[Gemini CLI](/ja/installation/gemini-cli)、[GitHub Copilot CLI](/ja/installation/github-copilot-cli)、[Grok Build](/ja/installation/grok-build)、[Hermes Agent](/ja/installation/hermes-agent)、[Kimi Code](/ja/installation/kimi-code)、[Qwen Code](/ja/installation/qwen-code)、[VS Code](/ja/installation/vscode) | エージェントはツール呼び出しのたびに [`cc-safety-net hook`](/ja/reference/cli/hook) を短命のプロセスとして実行し、呼び出し内容を JSON で標準入力に渡します。 |
 | エージェントが読み込むプラグイン | [DeepSeek Harness](/ja/installation/deepseek-harness)、[OpenClaw](/ja/installation/openclaw)、[OpenCode](/ja/installation/opencode) | エージェントが、自身のパッケージ形式のプラグインとして CC Safety Net を読み込みます。これらのエージェントに `hook` フラグはありません。 |
 | プロセス内の拡張機能 | [Pi](/ja/installation/pi) | Pi は CC Safety Net の拡張機能を自身のプロセスに読み込み、メモリ内で呼び出します。 |
 | イベントプラグイン | [Amp Code](/ja/installation/amp-code) | Amp は、アカウントの Personal Plugins リポジトリからプラグインを読み込み、`tool.call` イベントを 1 つずつ渡します。 |
@@ -94,7 +94,7 @@ CC Safety Net は、コマンドが実際に何をするかで判定します。
 
 ## ブロック時の表示
 
-エージェントは、ツールの結果としてブロックメッセージを受け取ります。
+エージェントはツールの実行結果としてブロックメッセージを受け取ります。[ファイルを変更しない Git コマンド](/ja/quickstart#verify-agent)で、次のようなメッセージが届くか確認できます。
 
 ```text
 BLOCKED by CC Safety Net

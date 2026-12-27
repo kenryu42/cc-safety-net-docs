@@ -1,7 +1,7 @@
 ---
-title: "Qwen Code に CC Safety Net をインストールする"
+title: "Qwen Code の PreToolUse フックを設定する"
 sidebarTitle: "Qwen Code"
-description: "settings.json に PreToolUse フックを 1 つ追加して Qwen Code に CC Safety Net をインストールする方法、フックが検査する内容、フックの失敗時に Qwen Code にブロックさせる方法、アンインストール方法、壊れた設定ファイルに対する doctor のメッセージを説明します。"
+description: "Qwen Code の settings.json に CC Safety Net を追加して動作を確認します。既定ではフックが失敗してもツール呼び出しを許可します。失敗時の動作は onFailure で変更できます。"
 keywords:
   - "qwen"
   - "qwen code"
@@ -11,7 +11,7 @@ keywords:
   - "run_shell_command"
 ---
 
-`npx -y cc-safety-net@latest install --qwen-code` を実行すると、Qwen Code の `settings.json` に `PreToolUse` フックが 1 つ追加され、すべてのツール呼び出しが最初に CC Safety Net を通るようになります。続けて `npx cc-safety-net doctor` を実行し、フックが有効か確認してください。Qwen Code のフックはフェイルオープンです。フックがクラッシュしたりタイムアウトしたりすると、その呼び出しはそのまま実行されます。この動作を変更するには、[フックが失敗したときに Qwen Code にブロックさせる](#make-qwen-code-block-when-the-hook-fails)を参照してください。
+`npx -y cc-safety-net@latest install --qwen-code` を実行すると、Qwen Code の `settings.json` に `PreToolUse` フックが追加されます。既定では、フックがクラッシュしたりタイムアウトしたりすると、Qwen Code はツール呼び出しを許可します。その場合も拒否するには、[`onFailure` に `block` を設定します](#make-qwen-code-block-when-the-hook-fails)。
 
 ## Qwen Code に CC Safety Net をインストールする
 
@@ -21,10 +21,12 @@ keywords:
     npx -y cc-safety-net@latest install --qwen-code
     ```
   </Step>
-  <Step title="フックが有効か確認する">
+  <Step title="フックの設定を確認する">
     ```bash
     npx cc-safety-net doctor
     ```
+
+    `Hook Integration` の Qwen Code の行に `Configured` と表示されれば、`doctor` がユーザー設定のフックを検出しています。次に、[Qwen Code のセッションでフックの動作を確認してください](/ja/quickstart#verify-agent)。
   </Step>
 </Steps>
 
@@ -50,6 +52,8 @@ keywords:
 - サブエージェントからの呼び出しも、`tool_call` 経由で呼ばれるツールも、同じフックを通ります。
 
 許可する呼び出しにはフックが何も出力しないため、Qwen Code 自身の確認プロンプトもそのまま働きます。
+
+シェルコマンドの判定は [Git のルール](/ja/reference/blocked-commands#git-commands)と[ファイル削除のルール](/ja/reference/blocked-commands#filesystem-commands)で確認できます。[`explain`](/ja/reference/cli/explain) を使えば、コマンドを実行せずに判定を確認できます。
 
 ### Qwen Code のフックがコマンドを解析するディレクトリ
 

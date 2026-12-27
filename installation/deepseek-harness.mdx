@@ -1,7 +1,7 @@
 ---
-title: "Install CC Safety Net in DeepSeek Harness"
+title: "DeepSeek Harness safety plugin for Desktop and web"
 sidebarTitle: "DeepSeek Harness"
-description: "Install CC Safety Net in DeepSeek Harness as a profile plugin bundle for the web and Desktop profiles, add it to other profiles, see what its tool guard checks and what it reports about an undeclared plugin shell tool, remove it, and resolve the Desktop and enable errors."
+description: "Install CC Safety Net in the web and Desktop profiles. Learn when to quit Desktop, why you need pnpm and how to check that the plugin loaded."
 keywords:
   - "deepseek harness"
   - "dsh"
@@ -13,30 +13,30 @@ keywords:
   - "pnpm"
 ---
 
-Quit DeepSeek Harness Desktop, then run `npx -y cc-safety-net@latest install --deepseek-harness`. It adds CC Safety Net as a plugin bundle to the `web` profile and the `desktop` profile. The bundle registers a deny-only tool guard, a check that can block a tool call but never approves one. Then run `npx cc-safety-net doctor` to confirm the bundle is active.
+Quit DeepSeek Harness Desktop and run `npx -y cc-safety-net@latest install --deepseek-harness`. The installer adds the CC Safety Net plugin to the `web` profile and to the `desktop` profile if it already exists.
 
 ## Install CC Safety Net in DeepSeek Harness
 
 <Steps>
-  <Step title="Open Desktop once, then quit it">
-    Open DeepSeek Harness Desktop once, then quit it.
+  <Step title="Prepare the Desktop profile if you use it">
+    Open Desktop once to create the `desktop` profile. Then quit the app. DeepSeek Harness can change Desktop plugins only while the app is closed. Skip this step if you only use the web version.
   </Step>
   <Step title="Check that pnpm is on your PATH">
-    Make sure `pnpm` is on your `PATH`.
+    DeepSeek Harness uses `pnpm` to add the plugin bundle. Run `pnpm --version` in the terminal where you plan to install it.
   </Step>
   <Step title="Run the installer">
     ```bash
     npx -y cc-safety-net@latest install --deepseek-harness
     ```
   </Step>
-  <Step title="Confirm the bundle is active">
+  <Step title="Check the plugin configuration">
     ```bash
     npx cc-safety-net doctor
     ```
+
+    Look for `Configured` next to DeepSeek Harness in `Hook Integration`. `doctor` reads the profile manifests on disk. Start DeepSeek Harness with the profile you use and [verify that the plugin blocks a harmless command](/quickstart#verify-agent).
   </Step>
 </Steps>
-
-Install covers the `desktop` profile only when that profile already exists, which is why you open Desktop once first. You quit it because Desktop plugins can change only while Desktop is closed. DeepSeek Harness needs `pnpm` on your `PATH` to add the bundle.
 
 A successful install reports `Added cc-safety-net to the DeepSeek Harness Desktop and web profiles.` A web-only run says `the web profile` in place of `the Desktop and web profiles`.
 
@@ -68,13 +68,19 @@ For the `desktop` profile, install runs the `dsh` that Desktop bundles. It looks
 
 ## What the DeepSeek Harness tool guard checks
 
-DeepSeek Harness runs the guard after every other `tools/pre-execute` listener, including approvals and Auto review.
+DeepSeek Harness runs the guard after every other `tools/pre-execute` listener, including approvals and Auto review. The guard can block a tool call but can never approve one.
 
 - The guard sends `bash` calls to the POSIX analyzer.
 - It sends `pwsh` calls to the PowerShell analyzer.
 - It checks file and search tool calls with path and secret protection.
 
 The guard reads the `command` of a plugin's own tool only after you declare that tool. See [When a plugin shell tool goes unchecked](#when-a-plugin-shell-tool-goes-unchecked).
+
+### Why does the guard block a force push but allow some folder deletions?
+
+The default [Git rules](/reference/blocked-commands#git-commands) block `git push --force` because it can overwrite remote history. The [filesystem rules](/reference/blocked-commands#filesystem-commands) consider the target path. In `standard` mode, `rm -rf ./cache` is allowed when `cache` is an ordinary subdirectory of your project's working directory.
+
+To block recursive deletion of non-temporary directories there too, enable `paranoid_rm` under [safety levels](/configuration/modes). Use [`explain`](/reference/cli/explain) to preview a decision without running the command.
 
 ## When a plugin shell tool goes unchecked
 

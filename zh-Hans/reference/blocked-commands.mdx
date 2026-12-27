@@ -1,7 +1,7 @@
 ---
-title: "被阻止和允许的命令"
+title: "Git、文件和 shell 命令的拦截与放行规则"
 sidebarTitle: "被阻止和允许的命令"
-description: "CC Safety Net 阻止或允许哪些 git、rm、find、rsync、磁盘、网络、unshare、容器、PowerShell、cmd 和 shell 命令，每次阻止对应的规则 ID、所需的安全级别，以及如何允许被阻止的命令。"
+description: "对比 git push --force 和 --force-with-lease，查看哪些 rm 删除操作会被拦截，以及如何在不执行命令的情况下预览判定结果。"
 keywords:
   - "被阻止的命令"
   - "允许的命令"
@@ -34,7 +34,9 @@ keywords:
   - "policy.json 保护"
 ---
 
-CC Safety Net 阻止可能永久破坏未提交更改、stash、远程历史或磁盘的命令，同一命令的安全写法则照常允许。每张表列出命令、它在各[安全级别](/zh-Hans/configuration/modes)下的结果，以及阻止消息、[审计日志](/zh-Hans/reference/audit-log)和 `explain --json` 中显示的规则 ID。
+CC Safety Net 默认拦截 [`git push --force`](#git-commands)，放行 `git push --force-with-lease`。[递归删除文件](#filesystem-commands)时，判定结果取决于目标路径和[安全级别](/zh-Hans/configuration/modes)。用 [`npx cc-safety-net explain "git push --force"`](/zh-Hans/reference/cli/explain) 就能预览判定结果，无需实际推送。
+
+下表列出命令、判定结果和规则 ID。你可以在拦截消息、[审计日志](/zh-Hans/reference/audit-log)和 `explain --json` 的输出中找到对应的规则 ID。
 
 `cat .env` 这类文件读取由[机密保护](/zh-Hans/reference/secret-protection)负责。[自定义规则](/zh-Hans/configuration/custom-rules)用于添加你自己的阻止。
 
@@ -115,6 +117,8 @@ CC Safety Net 阻止可能永久破坏未提交更改、stash、远程历史或�
 与其他规则一样，灾难性规则也只针对 CC Safety Net 读到的那条命令。`flock` 不属于 CC Safety Net [会展开的包装器](#shell-wrappers-and-interpreter-one-liners)，因此 `flock /tmp/lock -c 'rm -rf /'` 的内层命令根本不会进入分析，这条调用在 standard、strict 和 paranoid 下都放行。
 
 [Git 元数据](#git-metadata)和 [policy.json](#protected-policy-json-files) 防护也是如此。它们在读取配置之前运行，因此没有任何设置能关闭它们。
+
+<span id="git-commands"></span>
 
 ## Git 命令
 

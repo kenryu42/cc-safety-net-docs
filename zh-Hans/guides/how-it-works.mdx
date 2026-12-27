@@ -1,7 +1,7 @@
 ---
-title: "CC Safety Net 如何拦截和阻止破坏性命令"
+title: "执行前 hook 如何拦截破坏性命令"
 sidebarTitle: "工作原理"
-description: "一次工具调用从智能体发出到被允许或阻止的全过程：本地基于规则的解析器、四种集成模型、检查顺序、分析器能看穿的写法、阻止消息，以及决策出乎预期时该去哪里查看。"
+description: "了解智能体发起工具调用后，本机依次执行哪些检查、哪条规则拦截了命令、智能体会收到什么消息，以及在哪里查看审计记录。"
 ---
 
 CC Safety Net 是一个执行前 hook。编码智能体每次要运行 shell 命令或文件操作时，它都会先在你的机器上检查，并在操作到达操作系统之前返回允许或阻止。被阻止的调用不会运行，智能体会收到一条消息，说明阻止原因和替代做法。
@@ -36,11 +36,11 @@ CC Safety Net 是一个执行前 hook。编码智能体每次要运行 shell 命
 
 ## 集成模型
 
-CC Safety Net 通过四种集成模型支持十七种智能体。每种模型运行的检查相同，同一次调用得到的决策也相同。
+智能体通过四种方式接入 CC Safety Net。每种方式都由同一个引擎检查工具调用。
 
 | 模型 | 智能体 | 智能体如何调用 CC Safety Net |
 | --- | --- | --- |
-| Stdin hook 子进程 | [Antigravity CLI](/zh-Hans/installation/antigravity-cli)、[Claude Code](/zh-Hans/installation/claude-code)、[Codex](/zh-Hans/installation/codex)、[Cursor](/zh-Hans/installation/cursor)、[Devin CLI](/zh-Hans/installation/devin-cli)、[Factory Droid](/zh-Hans/installation/factory-droid)、[Gemini CLI](/zh-Hans/installation/gemini-cli)、[GitHub Copilot CLI](/zh-Hans/installation/github-copilot-cli)、[Grok Build](/zh-Hans/installation/grok-build)、[Hermes Agent](/zh-Hans/installation/hermes-agent)、[Kimi Code](/zh-Hans/installation/kimi-code)、[Qwen Code](/zh-Hans/installation/qwen-code) | 每次工具调用时，智能体以短生命周期进程运行 [`cc-safety-net hook`](/zh-Hans/reference/cli/hook)，并通过 stdin 以 JSON 传入该调用。 |
+| Stdin hook 子进程 | [Antigravity CLI](/zh-Hans/installation/antigravity-cli)、[Claude Code](/zh-Hans/installation/claude-code)、[Codex](/zh-Hans/installation/codex)、[Cursor](/zh-Hans/installation/cursor)、[Devin CLI](/zh-Hans/installation/devin-cli)、[Factory Droid](/zh-Hans/installation/factory-droid)、[Gemini CLI](/zh-Hans/installation/gemini-cli)、[GitHub Copilot CLI](/zh-Hans/installation/github-copilot-cli)、[Grok Build](/zh-Hans/installation/grok-build)、[Hermes Agent](/zh-Hans/installation/hermes-agent)、[Kimi Code](/zh-Hans/installation/kimi-code)、[Qwen Code](/zh-Hans/installation/qwen-code)、[VS Code](/zh-Hans/installation/vscode) | 每次工具调用时，智能体以短生命周期进程运行 [`cc-safety-net hook`](/zh-Hans/reference/cli/hook)，并通过 stdin 以 JSON 传入该调用。 |
 | 智能体加载的插件 | [DeepSeek Harness](/zh-Hans/installation/deepseek-harness)、[OpenClaw](/zh-Hans/installation/openclaw)、[OpenCode](/zh-Hans/installation/opencode) | 智能体按自己的软件包格式把 CC Safety Net 作为插件加载。这些智能体没有 `hook` 选项。 |
 | 进程内扩展 | [Pi](/zh-Hans/installation/pi) | Pi 把 CC Safety Net 扩展加载到 Pi 进程中，在内存里调用。 |
 | 事件插件 | [Amp Code](/zh-Hans/installation/amp-code) | Amp 从账户的 Personal Plugins 仓库加载个人插件，并把每个 `tool.call` 事件发给它。 |
@@ -94,7 +94,7 @@ CC Safety Net 按命令实际做什么来做出决策。开头相同的两条命
 
 ## 阻止消息的形式
 
-智能体会以工具结果的形式收到阻止消息：
+智能体会在工具返回的结果中收到拦截消息。让智能体[运行一条不会改动文件的 Git 命令](/zh-Hans/quickstart#verify-agent)，即可确认它能否收到类似下面的消息。
 
 ```text
 BLOCKED by CC Safety Net

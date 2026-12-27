@@ -1,7 +1,7 @@
 ---
-title: "ブロック・許可されるコマンド"
+title: "Git 操作やファイル削除をブロックする条件"
 sidebarTitle: "ブロック・許可されるコマンド"
-description: "CC Safety Net がブロックまたは許可する git、rm、find、rsync、ディスク、ネットワーク、unshare、コンテナ、PowerShell、cmd、シェルのコマンドの一覧です。各ブロックのルール ID、必要な安全レベル、ブロックされたコマンドを許可する方法を示します。"
+description: "git push --force と --force-with-lease の判定の違い、rm でブロックされる削除先、コマンドを実行せずに判定を確認する方法を紹介します。"
 keywords:
   - "ブロックされるコマンド"
   - "許可されるコマンド"
@@ -34,7 +34,9 @@ keywords:
   - "policy.json 保護"
 ---
 
-CC Safety Net は、未コミットの変更、スタッシュに退避した作業、リモートの履歴、ディスクを完全に失わせるおそれのあるコマンドをブロックし、同じコマンドでも安全な書き方は許可します。各表には、コマンド、[安全レベル](/ja/configuration/modes)ごとの結果、ルール ID を示します。ルール ID は、ブロックメッセージ、[監査ログ](/ja/reference/audit-log)、`explain --json` に表示されるものです。
+既定では、CC Safety Net は [`git push --force`](#git-commands) をブロックし、`git push --force-with-lease` を許可します。[ファイルを再帰的に削除する場合](#filesystem-commands)は、削除先と[安全レベル](/ja/configuration/modes)によって判定が変わります。[`npx cc-safety-net explain "git push --force"`](/ja/reference/cli/explain) を使うと、実際にプッシュせずに判定を確認できます。
+
+各表には、コマンド、判定結果、ルール ID を載せています。ルール ID はブロックメッセージ、[監査ログ](/ja/reference/audit-log)、`explain --json` にも表示されます。
 
 `cat .env` のようなファイルの読み取りは[シークレット保護](/ja/reference/secret-protection)の対象です。独自のブロックは[カスタムルール](/ja/configuration/custom-rules)で追加できます。
 
@@ -115,6 +117,8 @@ standard では、ホストのファイルシステムに到達できない[コ�
 他のルールと同じく、致命的なルールも CC Safety Net が読み取るコマンドだけを対象とします。`flock` は CC Safety Net が[中身を検査するラッパー](#shell-wrappers-and-interpreter-one-liners)ではないため、`flock /tmp/lock -c 'rm -rf /'` の中のコマンドは解析されず、standard、strict、paranoid のいずれでも許可されます。
 
 [Git メタデータ](#git-metadata)と [policy.json](#protected-policy-json-files) のガードも同じ扱いです。どちらも設定を読み込む前に実行されるため、どの設定でも無効にできません。
+
+<span id="git-commands"></span>
 
 ## Git コマンド
 
