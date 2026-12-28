@@ -84,6 +84,24 @@ DeepSeek Harness 在其他所有 `tools/pre-execute` 监听器（包括审批和
 
 如果也要拦截对工作目录内非临时目录的递归删除，请按[安全级别](/zh-Hans/configuration/modes)中的说明启用 `paranoid_rm`。用 [`explain`](/zh-Hans/reference/cli/explain) 就能预览判定结果，无需实际执行命令。
 
+<span id="bash-calls-that-run-on-an-execution-host"></span>
+
+### 在执行主机上运行的 `bash` 调用
+
+DeepSeek Harness 会话可以把 `bash` 放到执行主机上运行，例如 WSL 发行版或通过 SSH 连接的机器。此时会话自身的工作目录只是本机上的一个空占位目录，调用改为带上执行主机的目录。CC Safety Net 在该目录下分析命令，调用的 `workdir` 也以它为基准解析。
+
+删除执行主机工作区内的路径是允许的，既可以写成 `cd /home/you/proj && rm -rf app/build`，也可以把同一目标写成绝对路径。目标位于该工作区之外时，仍然以 `rm.recursive-force-outside-cwd` 拒绝。
+
+本机无法读取执行主机的文件系统，所以路径按文本比较。与在本地会话中执行同一命令相比，有三条决策不同：
+
+| 执行主机上的命令 | 决策 |
+| --- | --- |
+| `rm -rf .` | 以 `rm.git-metadata` 拒绝，因为假定 `.git` 位于执行主机的目录下 |
+| `docker compose config` | 即使执行主机上的项目没有 `.env`，也以 `secret.basename.env` 拒绝 |
+| `find . -name HEAD -exec rm {} +` | 以 `find.delete-git-metadata` 拒绝。像 `-name '*.pyc'` 这种不可能匹配 Git 条目名的过滤条件则会放行 |
+
+项目策略取自本机的会话工作区，而不是执行主机的目录，也不读取该主机上的策略文件。命令若用绝对路径指向本机的策略文件，会以 `guard.policy-config` 拒绝。`pwsh` 调用，以及没有带上目录的执行主机，分析方式与以前一致。
+
 <span id="when-a-plugin-shell-tool-goes-unchecked"></span>
 
 ## 插件 shell 工具未被检查时
@@ -114,6 +132,7 @@ CC Safety Net 无法判定时，guard 会放行该调用，并在 stderr 上打�
 - **加载失败的 bundle。** 可选插件的导入或 `apply()` 失败时，DeepSeek Harness 只当作警告处理并继续运行，因此该 profile 没有保护。`doctor` 读取的是磁盘上的 manifest，而不是正在运行的宿主，所以仍会把该 profile 报告为已配置。
 - **桌面应用的崩溃恢复。** 桌面应用的崩溃恢复操作会禁用第三方 bundle，在你从 Plugins 页面重新启用之前，它们一直处于关闭状态。
 - **PTC 模式下的 `run_code`。** PTC 模式默认关闭。开启后，`run_code` 会运行模型编写的 TypeScript，这些代码可以直接调用 Node.js API。只有这些代码发起的工具调用会到达 guard，因此它通过 `node:fs` 进行的写入不会得到任何决策。
+- **执行主机上的 `bash` 调用。** 在 WSL 或 SSH 主机上，路径按文本检查。不跟随符号链接，也不读取命令要运行的脚本。Git 元数据按名称匹配，因此位于别处的 Git 目录（例如 linked worktree 内的）得不到保护。参见[在执行主机上运行的 `bash` 调用](#bash-calls-that-run-on-an-execution-host)。
 - **`terminal_send`。** 需要手动开启的终端工具会把 `terminal_send` 文本直接写入持久 shell，不经分析。持久的 `bash` 或 `pwsh` shell 会在多次调用之间保留目录切换，而 CC Safety Net 以会话工作区为基准检查每次调用，因此两者可能不一致。
 - **Windows 桌面应用。** Windows 上的桌面应用路径未经测试，包括上面的 `dsh.cmd` 路径，以及安装用来判断桌面应用是否正在运行的 `%APPDATA%\@deepseek-ai\dsh-desktop\lockfile`。web profile 不受影响。
 

@@ -82,6 +82,22 @@ The default [Git rules](/reference/blocked-commands#git-commands) block `git pus
 
 To block recursive deletion of non-temporary directories there too, enable `paranoid_rm` under [safety levels](/configuration/modes). Use [`explain`](/reference/cli/explain) to preview a decision without running the command.
 
+### `bash` calls that run on an execution host
+
+A DeepSeek Harness session can run `bash` on an execution host, such as a WSL distribution or a machine reached over SSH. The session's own working directory is then an empty placeholder directory on this machine, and the call carries the host's directory instead. CC Safety Net analyzes the command in that directory and resolves the call's `workdir` against it.
+
+A deletion inside the host's workspace is allowed, either as `cd /home/you/proj && rm -rf app/build` or with the same target spelled as an absolute path. A target outside that workspace is still denied as `rm.recursive-force-outside-cwd`.
+
+Paths are compared as text, because this machine cannot read the host's filesystem. Three decisions differ from the same command in a local session:
+
+| Command on an execution host | Decision |
+| --- | --- |
+| `rm -rf .` | Denied as `rm.git-metadata`, because `.git` is assumed to sit under the host's directory |
+| `docker compose config` | Denied as `secret.basename.env`, even when the host project has no `.env` |
+| `find . -name HEAD -exec rm {} +` | Denied as `find.delete-git-metadata`. A filter that cannot match a Git entry name, such as `-name '*.pyc'`, is allowed |
+
+The project policy comes from the session workspace on this machine, not from the host's directory, and a policy file on the host is not read. A command that names the local policy file by its absolute path is denied as `guard.policy-config`. A `pwsh` call, and a host that names no directory, are analyzed as before.
+
 ## When a plugin shell tool goes unchecked
 
 A plugin can give the agent its own shell tool, such as `ops_bash` from the `dsh-ops` plugin. Until you declare it, CC Safety Net never reads its `command`, so `ops_bash` can run `git reset --hard` with no decision. [Community shell tools](/configuration/custom-rules#community-shell-tools) covers how to declare one. Any tool name works, including `shell`.
@@ -108,6 +124,7 @@ If the plugin bundle fails to load, DeepSeek Harness only prints a warning, and 
 - **A bundle that fails to load.** DeepSeek Harness treats a failed import or `apply()` of an optional plugin as a warning and keeps running, so that profile runs unprotected. `doctor` reads the manifests on disk, not the running host, so it still reports the profile as configured.
 - **Desktop crash recovery.** Desktop's crash-recovery action disables third-party bundles. They stay off until you enable them again from the Plugins page.
 - **`run_code` in PTC mode.** PTC mode is off by default. In it, `run_code` runs model-written TypeScript that can call Node.js APIs directly. Only the tool calls that code makes reach the guard, so a write it makes through `node:fs` gets no decision.
+- **Execution-host `bash` calls.** On a WSL or SSH host, paths are checked as text. No symlink is followed, and a script the command runs is not read. Git metadata is matched by name, so a Git directory elsewhere, such as a linked worktree's, is unprotected. See [`bash` calls that run on an execution host](#bash-calls-that-run-on-an-execution-host).
 - **`terminal_send`.** The opt-in terminal tools write `terminal_send` text into a persistent shell without analysis. A persistent `bash` or `pwsh` shell keeps its directory changes across calls, but CC Safety Net checks each call against the session workspace, so the two can differ.
 - **Windows Desktop.** The Desktop paths on Windows are untested: the `dsh.cmd` path above and the `%APPDATA%\@deepseek-ai\dsh-desktop\lockfile` that tells install whether Desktop is running. The web profile is unaffected.
 
