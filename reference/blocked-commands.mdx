@@ -22,6 +22,7 @@ keywords:
   - "cloud metadata endpoint"
   - "169.254.169.254"
   - "unshare user namespace"
+  - "pkill"
   - "docker run"
   - "container run"
   - "script file"
@@ -341,6 +342,18 @@ The rule reads only the options before the program. The program itself is still 
 <Accordion title="Which unshare options count">
   The rule matches `-U`, `--user`, `-r`, `--map-root-user`, `-c`, `--map-current-user`, `--map-auto`, `--map-user`, `--map-users`, `--map-group`, and `--map-groups`, including inside a short cluster such as `-Urm`. It also matches `--map-subids`, `--owner`, `--mount-binfmt`, `-l`, and `--load-interp`, which imply a user namespace in util-linux.
 </Accordion>
+
+## pkill options after the pattern
+
+On macOS and BSD, `pkill` reads an option written after the pattern as another pattern, so it can kill unrelated processes. `pkill.option-after-pattern` blocks that order at every safety level, on Linux too. Put every option before the pattern.
+
+| Command | Result | Rule id |
+| --- | --- | --- |
+| `pkill -f node -x`, `pkill node -9` | Blocked | `pkill.option-after-pattern` |
+| `sudo pkill node -9` | Blocked | `pkill.option-after-pattern` |
+| `pkill -x -f node`, `pkill -9 node` | Allowed | |
+| `pkill -f -- -weird` | Allowed | |
+| `timeout 5 pkill node -9`, `killall node -9` | Allowed | |
 
 ## Git metadata
 
