@@ -1,0 +1,94 @@
+---
+title: "Install CC Safety Net in Mistral Vibe"
+sidebarTitle: "Mistral Vibe"
+description: "Install CC Safety Net in Mistral Vibe with one pre_tool hook in hooks.toml for the CLI and local Desktop Code sessions, make Vibe block when the hook fails, and fix project hooks that override it."
+keywords:
+  - "mistral"
+  - "mistral vibe"
+  - "vibe"
+  - "hooks.toml"
+  - "VIBE_HOME"
+  - "pre_tool"
+  - "strict"
+---
+
+Run `npx -y cc-safety-net@latest install --mistral-vibe`. It adds one `pre_tool` hook to `~/.vibe/hooks.toml`, which covers the Vibe CLI and local Code sessions in Vibe Desktop. Then run `npx cc-safety-net doctor` to confirm the hook is active. Vibe allows a tool call when the hook cannot run, unless you [turn on strict](#make-vibe-block-when-the-hook-fails).
+
+## Install CC Safety Net in Mistral Vibe
+
+<Steps>
+  <Step title="Run the installer">
+    ```bash
+    npx -y cc-safety-net@latest install --mistral-vibe
+    ```
+  </Step>
+  <Step title="Confirm the hook is active">
+    ```bash
+    npx cc-safety-net doctor
+    ```
+  </Step>
+</Steps>
+
+## What the Mistral Vibe install changes
+
+The installer adds this entry to `~/.vibe/hooks.toml`, or to `$VIBE_HOME/hooks.toml` when `VIBE_HOME` is set:
+
+```toml
+[[hooks]]
+name = "cc-safety-net"
+type = "pre_tool"
+command = "npx -y cc-safety-net hook --mistral-vibe"
+match = "*"
+```
+
+It keeps your other hooks and comments. Install and `update` also keep a `strict` or `timeout` value you add to this entry.
+
+## What the Mistral Vibe hook checks
+
+| Vibe tool | What the hook checks |
+| --- | --- |
+| `bash` | The command, in the session directory |
+| `process.start` | The command, in the call's `cwd`, or in the session directory when `cwd` is absent or empty |
+| `process.write` | The text, as a command in the session directory |
+| Other tools, such as `file_system.read_file` | Protected paths in the tool input |
+
+The hook denies a `process.start` call whose `cwd` is not a string or not an existing directory.
+
+## What happens when the Mistral Vibe check fails
+
+Vibe allows the tool call when the hook cannot start, fails, or times out. When the hook runs but CC Safety Net cannot reach a verdict, it also allows the call and prints one stderr line naming what failed. [What happens when analysis fails](/guides/security-model#what-happens-when-analysis-fails) says which failures still deny.
+
+### Make Vibe block when the hook fails
+
+Each setting covers one kind of failure, so set both to block on either:
+
+- **The hook cannot start, fails, or times out.** Add `strict = true` to the `cc-safety-net` entry in `hooks.toml`.
+- **The hook runs but cannot reach a verdict.** Set [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/configuration/environment#block-on-hook-failure).
+
+## Mistral Vibe coverage limits
+
+- **Hooks with the same name.** A hook from your organization's managed policy, or from a trusted project's `.vibe/hooks.toml`, replaces yours when it is also named `cc-safety-net`. `doctor` warns about the current project's file, but it cannot read the managed policy or tell whether you trust the workspace.
+- **Later hooks.** A hook that runs after CC Safety Net can rewrite the arguments it checked.
+- **Input to a running process.** The hook checks each `process.write` text on its own. It does not check control keys, binary input, or a command split across writes, and it does not know what state the process is in.
+
+## Uninstall CC Safety Net from Mistral Vibe
+
+```bash
+npx -y cc-safety-net@latest uninstall --mistral-vibe
+```
+
+Uninstall removes only the `cc-safety-net` entry, including any `strict` or `timeout` value in it.
+
+## Troubleshoot Mistral Vibe
+
+`doctor` prints these messages for Mistral Vibe:
+
+| Message | What to do |
+| --- | --- |
+| `Failed to parse Mistral Vibe hooks config <path>: <reason>` | Fix the file, then run the install again. Write hooks as `[[hooks]]` tables or one inline `hooks` array, with single-line values |
+| `Another hook named cc-safety-net exists in <path>` | Rename or remove that hook, then run the install again |
+| `The cc-safety-net hook in <path> must run on pre_tool for all tools` | Run the install again to restore `type` and `match` |
+| `The project hook named cc-safety-net in <path> shadows the user hook when this workspace is trusted` | Rename or remove the hook in the project file |
+| `Could not inspect project hooks in <path>. A hook named cc-safety-net may shadow the user hook when this workspace is trusted` | Check the project file yourself for a hook with that name |
+
+The last two are warnings. Mistral Vibe stays `Configured`, and the exit code does not change.

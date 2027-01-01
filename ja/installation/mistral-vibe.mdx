@@ -1,0 +1,100 @@
+---
+title: "Mistral Vibe に CC Safety Net をインストールする"
+sidebarTitle: "Mistral Vibe"
+description: "hooks.toml に pre_tool フックを 1 つ追加して、Mistral Vibe の CLI と Desktop のローカル Code セッションに CC Safety Net をインストールする方法、フックの失敗時に Vibe にブロックさせる設定、フックを上書きするプロジェクトのフックへの対処を説明します。"
+keywords:
+  - "mistral"
+  - "mistral vibe"
+  - "vibe"
+  - "hooks.toml"
+  - "VIBE_HOME"
+  - "pre_tool"
+  - "strict"
+---
+
+`npx -y cc-safety-net@latest install --mistral-vibe` を実行すると、`~/.vibe/hooks.toml` に `pre_tool` フックが 1 つ追加されます。このフックは、Vibe CLI と Vibe Desktop のローカル Code セッションを保護します。続けて `npx cc-safety-net doctor` を実行し、フックが有効か確認してください。フックを実行できない場合、[strict を有効にしていない限り](#make-vibe-block-when-the-hook-fails)、Vibe はツール呼び出しを許可します。
+
+## Mistral Vibe に CC Safety Net をインストールする
+
+<Steps>
+  <Step title="インストーラーを実行する">
+    ```bash
+    npx -y cc-safety-net@latest install --mistral-vibe
+    ```
+  </Step>
+  <Step title="フックが有効か確認する">
+    ```bash
+    npx cc-safety-net doctor
+    ```
+  </Step>
+</Steps>
+
+## Mistral Vibe のインストールで変わること
+
+インストーラーは、次のエントリを `~/.vibe/hooks.toml` に追加します。`VIBE_HOME` が設定されている場合は `$VIBE_HOME/hooks.toml` に追加します。
+
+```toml
+[[hooks]]
+name = "cc-safety-net"
+type = "pre_tool"
+command = "npx -y cc-safety-net hook --mistral-vibe"
+match = "*"
+```
+
+他のフックとコメントはそのまま残ります。このエントリに追加した `strict` や `timeout` の値も、インストールと `update` で保持されます。
+
+## Mistral Vibe のフックが検査する内容
+
+| Vibe のツール | フックが検査する内容 |
+| --- | --- |
+| `bash` | コマンド。セッションのディレクトリを基準に解析 |
+| `process.start` | コマンド。呼び出しの `cwd` を基準に解析し、`cwd` がないか空の場合はセッションのディレクトリを使用 |
+| `process.write` | テキスト。セッションのディレクトリで実行するコマンドとして解析 |
+| `file_system.read_file` などその他のツール | ツール入力に含まれる保護対象のパス |
+
+`process.start` の `cwd` が文字列でない場合や、既存のディレクトリでない場合、フックはその呼び出しを拒否します。
+
+## Mistral Vibe のチェックが失敗したときの動作
+
+フックを起動できない場合や、フックが失敗またはタイムアウトした場合、Vibe はツール呼び出しを許可します。フックは動いたものの CC Safety Net が判定を出せない場合も、呼び出しを許可し、何が失敗したかを示す 1 行を標準エラー出力に書き出します。どの失敗が拒否のままかは[解析に失敗したときの動作](/ja/guides/security-model#what-happens-when-analysis-fails)にまとめています。
+
+<span id="make-vibe-block-when-the-hook-fails"></span>
+
+### フックの失敗時に Vibe にブロックさせる
+
+次の 2 つの設定は、それぞれ別の種類の失敗に対応します。どちらの失敗でもブロックするには、両方を設定してください。
+
+- **フックを起動できない、フックが失敗する、またはタイムアウトする。** `hooks.toml` の `cc-safety-net` エントリに `strict = true` を追加します。
+- **フックは動くが、判定を出せない。** [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/ja/configuration/environment#block-on-hook-failure) を設定します。
+
+<span id="mistral-vibe-coverage-limits"></span>
+
+## Mistral Vibe での保護範囲の制限
+
+- **同じ名前のフック。** 組織が管理するフックや、信頼済みプロジェクトの `.vibe/hooks.toml` にあるフックの名前も `cc-safety-net` の場合、ユーザーのフックはそのフックに置き換えられます。`doctor` は現在のプロジェクトのファイルについて警告しますが、組織の管理ポリシーは読み取れず、ワークスペースが信頼済みかどうかも判断できません。
+- **後から実行されるフック。** CC Safety Net の後に実行されるフックは、検査済みの引数を書き換えられます。
+- **実行中のプロセスへの入力。** フックは `process.write` のテキストを 1 回ずつ個別に検査します。制御キー、バイナリ入力、複数回に分けて書き込まれたコマンドは検査しません。プロセスがどのような状態にあるかも把握できません。
+
+## Mistral Vibe から CC Safety Net をアンインストールする
+
+```bash
+npx -y cc-safety-net@latest uninstall --mistral-vibe
+```
+
+アンインストールで削除されるのは `cc-safety-net` エントリだけです。エントリ内の `strict` や `timeout` の値も一緒に削除されます。
+
+<span id="troubleshoot-mistral-vibe"></span>
+
+## Mistral Vibe のトラブルシューティング
+
+`doctor` は Mistral Vibe について次のメッセージを表示します。
+
+| メッセージ | 対処方法 |
+| --- | --- |
+| `Failed to parse Mistral Vibe hooks config <path>: <reason>` | ファイルを修正してから、インストールをやり直します。フックは `[[hooks]]` テーブルか 1 つのインラインの `hooks` 配列で記述し、値は 1 行で書きます |
+| `Another hook named cc-safety-net exists in <path>` | そのフックの名前を変更するか削除してから、インストールをやり直します |
+| `The cc-safety-net hook in <path> must run on pre_tool for all tools` | インストールをやり直して、`type` と `match` を元に戻します |
+| `The project hook named cc-safety-net in <path> shadows the user hook when this workspace is trusted` | プロジェクトのファイルにあるフックの名前を変更するか、フックを削除します |
+| `Could not inspect project hooks in <path>. A hook named cc-safety-net may shadow the user hook when this workspace is trusted` | プロジェクトのファイルに同じ名前のフックがないか、自分で確認します |
+
+最後の 2 つは警告です。Mistral Vibe は `Configured` のままで、終了コードも変わりません。

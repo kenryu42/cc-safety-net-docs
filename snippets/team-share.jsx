@@ -14,6 +14,8 @@ export const TeamShare = (props) => {
     ["grok-build", "Grok Build"],
     ["hermes-agent", "Hermes Agent"],
     ["kimi-code", "Kimi Code"],
+    ["mistral-vibe", "Mistral Vibe"],
+    ["oh-my-pi", "Oh My Pi"],
     ["openclaw", "OpenClaw"],
     ["opencode", "OpenCode"],
     ["pi", "Pi"],

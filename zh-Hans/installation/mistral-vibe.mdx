@@ -1,0 +1,100 @@
+---
+title: "在 Mistral Vibe 中安装 CC Safety Net"
+sidebarTitle: "Mistral Vibe"
+description: "通过 hooks.toml 中的一个 pre_tool hook，为 Mistral Vibe 的 CLI 和 Desktop 本地 Code 会话安装 CC Safety Net，了解如何让 Vibe 在 hook 失败时阻止调用，以及如何处理覆盖它的项目级 hook。"
+keywords:
+  - "mistral"
+  - "mistral vibe"
+  - "vibe"
+  - "hooks.toml"
+  - "VIBE_HOME"
+  - "pre_tool"
+  - "strict"
+---
+
+运行 `npx -y cc-safety-net@latest install --mistral-vibe`。它会在 `~/.vibe/hooks.toml` 中添加一个 `pre_tool` hook，覆盖 Vibe CLI 和 Vibe Desktop 的本地 Code 会话。然后运行 `npx cc-safety-net doctor`，确认 hook 已生效。hook 无法运行时，Vibe 会放行工具调用，除非[启用了 strict](#make-vibe-block-when-the-hook-fails)。
+
+## 在 Mistral Vibe 中安装 CC Safety Net
+
+<Steps>
+  <Step title="运行安装程序">
+    ```bash
+    npx -y cc-safety-net@latest install --mistral-vibe
+    ```
+  </Step>
+  <Step title="确认 hook 已生效">
+    ```bash
+    npx cc-safety-net doctor
+    ```
+  </Step>
+</Steps>
+
+## Mistral Vibe 安装会改动什么
+
+安装程序在 `~/.vibe/hooks.toml` 中添加以下条目；设置了 `VIBE_HOME` 时，则写入 `$VIBE_HOME/hooks.toml`：
+
+```toml
+[[hooks]]
+name = "cc-safety-net"
+type = "pre_tool"
+command = "npx -y cc-safety-net hook --mistral-vibe"
+match = "*"
+```
+
+其他 hook 和注释保持不变。你在该条目中添加的 `strict` 或 `timeout`，安装和 `update` 也会保留。
+
+## Mistral Vibe hook 检查什么
+
+| Vibe 工具 | hook 检查的内容 |
+| --- | --- |
+| `bash` | 命令，按会话目录分析 |
+| `process.start` | 命令，按调用的 `cwd` 分析；`cwd` 缺失或为空时，按会话目录分析 |
+| `process.write` | 文本，当作在会话目录中运行的命令分析 |
+| 其他工具，例如 `file_system.read_file` | 工具输入中的受保护路径 |
+
+`process.start` 的 `cwd` 不是字符串，或不是已存在的目录时，hook 拒绝该调用。
+
+## Mistral Vibe 检查失败时会怎样
+
+hook 无法启动、运行失败或超时时，Vibe 会放行工具调用。hook 已运行但 CC Safety Net 无法判定时，同样会放行，并在 stderr 上打印一行说明失败原因。哪些失败仍然拒绝，见[分析失败时会怎样](/zh-Hans/guides/security-model#what-happens-when-analysis-fails)。
+
+<span id="make-vibe-block-when-the-hook-fails"></span>
+
+### 让 Vibe 在 hook 失败时阻止调用
+
+以下两项设置各对应一类失败。要在两类失败时都阻止调用，请同时设置：
+
+- **hook 无法启动、运行失败或超时。** 在 `hooks.toml` 的 `cc-safety-net` 条目中添加 `strict = true`。
+- **hook 已运行但无法判定。** 设置 [`CC_SAFETY_NET_BLOCK_ON_HOOK_FAILURE=1`](/zh-Hans/configuration/environment#block-on-hook-failure)。
+
+<span id="mistral-vibe-coverage-limits"></span>
+
+## Mistral Vibe 的覆盖限制
+
+- **同名 hook。** 组织统一管理的 hook，或受信任项目 `.vibe/hooks.toml` 中的 hook，如果也叫 `cc-safety-net`，就会取代你的 hook。`doctor` 会就当前项目的文件发出警告，但无法读取组织统一管理的策略，也无法判断工作区是否受信任。
+- **后续 hook。** 在 CC Safety Net 之后运行的 hook 可以改写已检查过的参数。
+- **向运行中的进程输入内容。** hook 对每次 `process.write` 的文本单独检查，不检查控制键、二进制输入或分几次写入的命令，也不了解进程当前的状态。
+
+## 从 Mistral Vibe 卸载 CC Safety Net
+
+```bash
+npx -y cc-safety-net@latest uninstall --mistral-vibe
+```
+
+卸载只移除 `cc-safety-net` 条目，其中的 `strict` 或 `timeout` 也会一并移除。
+
+<span id="troubleshoot-mistral-vibe"></span>
+
+## Mistral Vibe 故障排除
+
+`doctor` 会针对 Mistral Vibe 打印以下消息：
+
+| 消息 | 处理方法 |
+| --- | --- |
+| `Failed to parse Mistral Vibe hooks config <path>: <reason>` | 修复该文件，然后重新运行安装。hook 要写成 `[[hooks]]` 表或一个内联 `hooks` 数组，值不能跨行 |
+| `Another hook named cc-safety-net exists in <path>` | 重命名或删除那个 hook，然后重新运行安装 |
+| `The cc-safety-net hook in <path> must run on pre_tool for all tools` | 重新运行安装，恢复 `type` 和 `match` |
+| `The project hook named cc-safety-net in <path> shadows the user hook when this workspace is trusted` | 重命名或删除项目文件中的那个 hook |
+| `Could not inspect project hooks in <path>. A hook named cc-safety-net may shadow the user hook when this workspace is trusted` | 自行检查项目文件中是否有同名 hook |
+
+最后两条是警告：Mistral Vibe 仍为 `Configured`，退出码不变。
